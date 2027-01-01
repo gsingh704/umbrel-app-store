@@ -8,6 +8,8 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"devdeck/internal/gui"
@@ -201,6 +203,39 @@ func main() {
 		writeJSON(w, http.StatusOK, lintDockerfile(body.Dockerfile))
 	})
 
+	// Real app icon resolver:
+	// 1. Check installed Arch package icon files via `pacman -Ql <pkg>` (PNG/WebP/SVG in hicolor/pixmaps/opt)
+	// 2. Fall back to bundled real PNG icons under web/icons/<name>.png
+	mux.HandleFunc("GET /api/apps/{name}/icon", func(w http.ResponseWriter, req *http.Request) {
+		name := req.PathValue("name")
+		if name == "" || strings.ContainsAny(name, "/\\..") {
+			http.NotFound(w, req)
+			return
+		}
+		if p := findInstalledArchIcon(name); p != "" {
+			http.ServeFile(w, req, p)
+			return
+		}
+		// Serve bundled real PNG from ./web/icons (DEV_MODE) or embedded webFS
+		iconFile := "icons/" + name + ".png"
+		if devModeOn() {
+			p := filepath.Join("web", iconFile)
+			if fileExists(p) {
+				http.ServeFile(w, req, p)
+				return
+			}
+		}
+		if sub, err := fs.Sub(webFS, "web"); err == nil {
+			if data, err := fs.ReadFile(sub, iconFile); err == nil {
+				w.Header().Set("Content-Type", "image/png")
+				w.Header().Set("Cache-Control", "public, max-age=86400")
+				_, _ = w.Write(data)
+				return
+			}
+		}
+		http.NotFound(w, req)
+	})
+
 	// Self-contained noVNC GUI desktop + zero-dependency WebSocket VNC bridge
 	mux.HandleFunc("/gui", func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Location", "gui/")
@@ -373,6 +408,53 @@ func htmlEscape(s string) string {
 func fileExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir()
+}
+
+func devModeOn() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("DEV_MODE")))
+	return v == "1" || v == "true" || v == "yes"
+}
+
+func findInstalledArchIcon(pkg string) string {
+	if _, err := exec.LookPath("pacman"); err != nil {
+		return ""
+	}
+	out, err := exec.Command("pacman", "-Ql", pkg).Output()
+	if err != nil {
+		return ""
+	}
+	var best string
+	bestScore := -1
+	for _, line := range strings.Split(string(out), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		p := fields[1]
+		lc := strings.ToLower(p)
+		if !strings.HasSuffix(lc, ".png") && !strings.HasSuffix(lc, ".webp") {
+			continue
+		}
+		score := -1
+		if strings.Contains(lc, "/icons/hicolor/256x256/") {
+			score = 100
+		} else if strings.Contains(lc, "/icons/hicolor/512x512/") {
+			score = 95
+		} else if strings.Contains(lc, "/icons/hicolor/128x128/") {
+			score = 90
+		} else if strings.Contains(lc, "/pixmaps/") {
+			score = 70
+		} else if strings.Contains(lc, "/icons/") && strings.Contains(lc, "apps") {
+			score = 60
+		} else if strings.Contains(lc, "/opt/") && strings.Contains(lc, "icon") {
+			score = 50
+		}
+		if score > bestScore && fileExists(p) {
+			best = p
+			bestScore = score
+		}
+	}
+	return best
 }
 
 func envOr(key, fallback string) string {

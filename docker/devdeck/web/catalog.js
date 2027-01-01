@@ -53,6 +53,13 @@ window.DEVDECK_CATALOG = [
   { name: "bottom", label: "bottom", category: "System", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "btm", icon: "bar-chart-2", desc: "Customizable Rust system monitor TUI." },
   { name: "duf", label: "duf", category: "System", source: "pacman", repo: "extra", kind: "cli", mode: "terminal", cmd: "duf", icon: "disc-3", desc: "Clean disk usage/free overview utility." },
 
+  // Self-Hosted Web Dev Apps (native browser UIs)
+  { name: "gitea", label: "Gitea", category: "Git", source: "pacman", repo: "extra", kind: "web", mode: "web", port: 3000, cmd: "gitea web -p 3000", icon: "git-branch", desc: "Lightweight self-hosted GitHub/GitLab clone right in your browser." },
+  { name: "syncthing", label: "Syncthing", category: "Files", source: "pacman", repo: "extra", kind: "web", mode: "web", port: 8384, cmd: "syncthing serve --no-browser --gui-address=127.0.0.1:8384", icon: "folder-sync", desc: "Continuous P2P folder sync with native web UI for /home/coder." },
+  { name: "netdata", label: "Netdata", category: "System", source: "pacman", repo: "extra", kind: "web", mode: "web", port: 19999, cmd: "netdata -D -i 127.0.0.1 -p 19999", icon: "activity", desc: "High-resolution real-time system & app monitoring web dashboard." },
+  { name: "uptime-kuma", label: "Uptime Kuma", category: "System", source: "aur", repo: "aur", kind: "web", mode: "web", port: 3001, cmd: "uptime-kuma", icon: "gauge", desc: "Self-hosted service uptime monitor with clean web dashboard." },
+  { name: "sqlite-web", label: "SQLite Web", category: "DB & API", source: "aur", repo: "aur", kind: "web", mode: "web", port: 8085, cmd: "sqlite_web -H 127.0.0.1 -p 8085 --no-browser", icon: "database", desc: "Browser-based SQLite database explorer & query editor." },
+
   // Dev Infra & Modern Shell
   { name: "lazydocker", label: "Lazydocker", category: "Dev Infra", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "lazydocker", icon: "container", desc: "Simple terminal UI for Docker & Compose." },
   { name: "k9s", label: "k9s", category: "Dev Infra", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "k9s", icon: "network", desc: "Fast keyboard-driven Kubernetes cluster TUI." },

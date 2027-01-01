@@ -203,6 +203,12 @@ function appLabel(name, meta) {
   return (meta && meta.label) || DEFAULT_LABELS[name] || name;
 }
 
+function appIconHTML(name, fallbackLucide = "package") {
+  const safe = escapeHtml(name);
+  const luc = escapeHtml(fallbackLucide);
+  return `<img class="app-logo" src="api/apps/${encodeURIComponent(name)}/icon" alt="${safe}" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-block'" /><i data-lucide="${luc}" style="display:none"></i>`;
+}
+
 function renderHome() {
   const c = state.draftConfig || state.system?.config;
   if (!c) return;
@@ -243,7 +249,7 @@ function renderHome() {
     return `
       <div class="app-tile-wrap">
         <a class="app-tile ${app.source === "aur" ? "aur" : ""}" href="${href}" target="_blank" rel="noopener" title="Open ${escapeHtml(label)} in new tab">
-          <div class="tile-icon"><i data-lucide="${icon}"></i></div>
+          <div class="tile-icon">${appIconHTML(app.name, icon)}</div>
           <span class="tile-label">${escapeHtml(label)}</span>
           ${badge}
         </a>
@@ -269,7 +275,7 @@ function openAppModal(name, source) {
   const cmd = existing.cmd || APP_CMDS[name] || name;
   const port = existing.port || state.draftConfig.port || 7701;
 
-  $("appModalIcon").innerHTML = `<i data-lucide="${icon}"></i>`;
+  $("appModalIcon").innerHTML = appIconHTML(name, icon);
   $("appModalName").textContent = appLabel(name, existing);
   const tag = $("appModalSource");
   tag.textContent = source;
@@ -461,7 +467,7 @@ function renderCuratedGrid() {
       <div class="mkt-card">
         <div class="mkt-top">
           <div class="mkt-id-row">
-            <div class="mkt-icon"><i data-lucide="${escapeHtml(it.icon || "package")}"></i></div>
+            <div class="mkt-icon">${appIconHTML(it.name, it.icon || "package")}</div>
             <div>
               <div class="mkt-title">${escapeHtml(it.label)}</div>
               <div class="mkt-pkg">${escapeHtml(it.name)}</div>

@@ -214,13 +214,30 @@ html, body {
   color: var(--text);
   transition: border-color 0.12s, background 0.12s;
 }
+.tile-icon img.app-logo {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.tile-icon.sm img.app-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+.mkt-icon img.app-logo {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  border-radius: 5px;
+}
+.tile-icon.sm { width: 42px; height: 42px; border-radius: 10px; }
+.tile-icon.sm svg.lucide { width: 20px; height: 20px; }
 .tile-icon [data-lucide], .tile-icon svg.lucide {
   width: 26px;
   height: 26px;
   stroke-width: 1.6;
 }
-.tile-icon.sm { width: 42px; height: 42px; border-radius: 10px; }
-.tile-icon.sm svg.lucide { width: 20px; height: 20px; }
 .app-tile:hover .tile-icon { border-color: var(--border-strong); background: var(--surface-hover); }
 .app-tile.aur .tile-icon { border-color: rgba(192, 132, 252, 0.35); color: #e9d5ff; }
 .app-tile.add .tile-icon {

@@ -24,7 +24,7 @@ name: DevDeck
 tagline: Self-contained Arch Linux desktop launcher, pacman/AUR store & Dockerfile editor
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-devdeck/icon.svg
 category: developer
-version: "0.2.3"
+version: "0.2.4"
 port: 7690
 description: >-
   DevDeck is a single self-contained Arch Linux container (zero docker.sock,
@@ -48,10 +48,11 @@ repo: https://github.com/gsingh704/umbrel-app-store
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  0.2.3: Refocused the Curated Marketplace on native Web + TUI/CLI tools
-  (replaced zed/vscodium-bin with code-server, opencode web, dufs, miniserve,
-  glances web, jupyterlab, marimo). Added auto-starting /web/{name}/ reverse
-  proxy so web dev apps launch directly on click through DevDeck's single port.
+  0.2.4: Bundles 53 real full-color PNG app logos (no SVGs!) plus local
+  Arch package icon discovery via pacman -Ql (/api/apps/{name}/icon). Expands
+  the native Web catalog with code-server, opencode web, filebrowser, dufs,
+  miniserve, glances, jupyterlab, marimo, gitea, syncthing, netdata,
+  uptime-kuma, and sqlite-web — all auto-starting through DevDeck's single port.
 dependencies: []
 path: ""
 defaultUsername: ""
