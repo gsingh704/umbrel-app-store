@@ -24,7 +24,7 @@ name: DevDeck
 tagline: Self-contained Arch Linux desktop launcher, pacman/AUR store & Dockerfile editor
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-devdeck/icon.svg
 category: developer
-version: "0.2.7"
+version: "0.2.8"
 port: 7690
 description: >-
   DevDeck is a single self-contained Arch Linux container (zero docker.sock,
@@ -48,9 +48,11 @@ repo: https://github.com/gsingh704/umbrel-app-store
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  0.2.7: Fixes EADDRINUSE when launching code-server/Node web apps by
-  overriding DevDeck's PORT=7690 env var with each app's internal loopback port
-  while keeping everything exposed on the single port 7690 under /web/<app>/.
+  0.2.8: Replaces generic GitHub avatars with official public brand PNGs from
+  homarr-labs/dashboard-icons (openai-light, github-light, opencode, marimo,
+  yazi, btop) plus Google's official antigravity.google icon for both
+  Antigravity IDE and Antigravity CLI. Cache-busts icon URLs so fresh logos
+  appear immediately.
 dependencies: []
 path: ""
 defaultUsername: ""
