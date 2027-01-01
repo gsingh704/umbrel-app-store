@@ -85,6 +85,17 @@ func (m *Manager) ensure(name, rawCmd string, port int) (*proc, error) {
 		logPath := "/tmp/devdeck-web-" + name + ".log"
 		logFile, _ := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 		cmd := exec.Command("bash", "-lc", cmdStr)
+		// IMPORTANT: DevDeck itself sets PORT=7690 in env; override it with the web app's
+		// own loopback port so Node/code-server/etc. never collide with 127.0.0.1:7690!
+		env := make([]string, 0, len(os.Environ())+1)
+		for _, kv := range os.Environ() {
+			if strings.HasPrefix(kv, "PORT=") {
+				continue
+			}
+			env = append(env, kv)
+		}
+		env = append(env, fmt.Sprintf("PORT=%d", port))
+		cmd.Env = env
 		if logFile != nil {
 			cmd.Stdout = logFile
 			cmd.Stderr = logFile
