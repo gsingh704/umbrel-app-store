@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -81,28 +82,48 @@ func (m *Manager) ensure(name, rawCmd string, port int) (*proc, error) {
 		if _, err := exec.LookPath(bin); err != nil {
 			return nil, fmt.Errorf("%s is not installed yet — click Rebuild in DevDeck first", bin)
 		}
+		logPath := "/tmp/devdeck-web-" + name + ".log"
+		logFile, _ := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 		cmd := exec.Command("bash", "-lc", cmdStr)
+		if logFile != nil {
+			cmd.Stdout = logFile
+			cmd.Stderr = logFile
+		}
 		if err := cmd.Start(); err != nil {
+			if logFile != nil {
+				_ = logFile.Close()
+			}
 			return nil, err
 		}
-		go func(n string, c *exec.Cmd) {
+		go func(n string, c *exec.Cmd, lf *os.File) {
 			_ = c.Wait()
+			if lf != nil {
+				_ = lf.Close()
+			}
 			m.mu.Lock()
 			if cur, ok := m.procs[n]; ok && cur.cmd == c {
 				delete(m.procs, n)
 			}
 			m.mu.Unlock()
-		}(name, cmd)
+		}(name, cmd, logFile)
 
-		deadline := time.Now().Add(8 * time.Second)
+		deadline := time.Now().Add(30 * time.Second)
 		for time.Now().Before(deadline) {
 			if portOpen(port) {
 				break
 			}
-			time.Sleep(100 * time.Millisecond)
+			time.Sleep(150 * time.Millisecond)
 		}
 		if !portOpen(port) {
-			return nil, fmt.Errorf("%s did not start listening on 127.0.0.1:%d in time", bin, port)
+			tail := ""
+			if b, err := os.ReadFile(logPath); err == nil && len(b) > 0 {
+				lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+				if len(lines) > 15 {
+					lines = lines[len(lines)-15:]
+				}
+				tail = "\n\n" + strings.Join(lines, "\n")
+			}
+			return nil, fmt.Errorf("%s did not start listening on 127.0.0.1:%d within 30s%s", bin, port, tail)
 		}
 
 		target, _ := url.Parse(fmt.Sprintf("http://127.0.0.1:%d", port))

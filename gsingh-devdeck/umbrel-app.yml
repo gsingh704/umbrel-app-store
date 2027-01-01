@@ -24,7 +24,7 @@ name: DevDeck
 tagline: Self-contained Arch Linux desktop launcher, pacman/AUR store & Dockerfile editor
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-devdeck/icon.svg
 category: developer
-version: "0.2.5"
+version: "0.2.6"
 port: 7690
 description: >-
   DevDeck is a single self-contained Arch Linux container (zero docker.sock,
@@ -48,10 +48,10 @@ repo: https://github.com/gsingh704/umbrel-app-store
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  0.2.5: Pre-enables Chaotic-AUR so popular AUR packages install as fast
-  prebuilt binaries via pacman (falling back to yay-bin automatically), plus
-  a toggle in Dockerfile settings. Switches curated dufs -> dufs-bin and
-  lazysql -> lazysql-bin to skip Rust/Go compilation.
+  0.2.6: Automatically restores missing pacman/Chaotic-AUR/AUR packages on
+  container start after Umbrel updates (no manual Rebuild needed!), sets
+  restart: always, bumps web app startup wait from 8s to 30s (fixes
+  code-server cold-start timeout), and displays real startup logs on failure.
 dependencies: []
 path: ""
 defaultUsername: ""

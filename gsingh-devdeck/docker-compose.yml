@@ -7,8 +7,8 @@ services:
       APP_PORT: 7690
 
   server:
-    image: ghcr.io/gsingh704/devdeck:0.2.5
-    restart: on-failure
+    image: ghcr.io/gsingh704/devdeck:0.2.6
+    restart: always
     init: true
     user: "1000:1000"
     environment:

@@ -62,6 +62,9 @@ func main() {
 	} else {
 		r = runner.NewSelfRunner(s, logs)
 		log.Printf("DevDeck running in SELF-CONTAINED Arch mode")
+		// After an Umbrel container update, /usr is fresh — automatically reinstall any saved
+		// pacman/Chaotic-AUR/AUR packages missing from the container so nothing feels wiped!
+		go autoSyncMissingPackages(s, r, logs)
 	}
 
 	mux := http.NewServeMux()
@@ -408,6 +411,29 @@ func htmlEscape(s string) string {
 func fileExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir()
+}
+
+func autoSyncMissingPackages(s *store.Store, r runner.Runner, logs *runner.LogHub) {
+	detail, err := s.Get()
+	if err != nil {
+		return
+	}
+	missing := []string{}
+	all := append(append([]string(nil), detail.Config.PacmanPackages...), detail.Config.AURPackages...)
+	for _, pkg := range all {
+		if pkg == "" {
+			continue
+		}
+		if exec.Command("pacman", "-Q", pkg).Run() != nil {
+			missing = append(missing, pkg)
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
+	log.Printf("Auto-syncing %d missing packages after container start: %s", len(missing), strings.Join(missing, ", "))
+	logs.Append(fmt.Sprintf("Container updated — auto-restoring %d packages: %s", len(missing), strings.Join(missing, ", ")))
+	_ = r.Rebuild()
 }
 
 func devModeOn() bool {
