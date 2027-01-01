@@ -1,10 +1,20 @@
-manifestVersion: 1
+manifestVersion: 1.1
 id: gsingh-android-tools
+folderAccess:
+  - id: dev-home
+    name: Shared Dev Home
+    note: >-
+      Shared /home/coder root for agy CLI, Android Tools, and future devtools
+      apps (dotfiles, .local/bin, SDK, and workspace). Defaults to /Home/Dev.
+    mounts:
+      - service: server
+        targetPath: /home/coder
+        readOnly: false
 name: Android Tools
 tagline: adb, fastboot, JDK 21, and Android SDK CLI tools in your browser
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-android-tools/icon.svg
 category: developer
-version: "1.0.0"
+version: "1.1.0"
 port: 7682
 description: >-
   Full Android CLI build and debugging environment right from your Umbrel
@@ -13,9 +23,10 @@ description: >-
 
   Includes adb, fastboot, OpenJDK 21, and Android SDK command-line tools
   (sdkmanager, avdmanager) pre-configured with ANDROID_HOME=/home/coder/android.
-  On first launch, the official Android command-line tools archive is
-  downloaded into your persistent app data folder so your SDK packages, keys,
-  and projects survive restarts and updates.
+  All devtools apps in this store share /Home/Dev as /home/coder so your SDK
+  packages, dotfiles, keys, and projects are immediately shared with agy CLI and
+  future devtools apps. On first launch, the official Android command-line tools
+  archive is downloaded into /home/coder/android.
 
 
   - Wireless ADB and fastboot ready out of the box (adb connect <ip>:5555)
@@ -26,7 +37,7 @@ description: >-
 
   - Pre-installed basics: git, curl, jq, nano, tmux, unzip, zip, openssh-client
 
-  - Persistent workspace at /home/coder/workspace and SDK at /home/coder/android
+  - Shared /Home/Dev home directory across devtools apps
 developer: Gurjant Singh
 website: https://github.com/gsingh704/umbrel-app-store
 submitter: Gurjant Singh
@@ -35,8 +46,9 @@ repo: https://github.com/gsingh704/umbrel-app-store
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  Initial release: Android CLI environment with adb, fastboot, OpenJDK 21, and
-  first-run Android SDK cmdline-tools setup under /home/coder/android.
+  Switched /home/coder to the shared /Home/Dev directory so Android Tools, agy
+  CLI, and future devtools apps share one home, dotfiles, binaries, SDK, and
+  workspace.
 dependencies: []
 path: ""
 defaultUsername: ""

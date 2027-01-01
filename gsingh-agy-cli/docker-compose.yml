@@ -7,15 +7,16 @@ services:
       APP_PORT: 7681
 
   server:
-    image: ghcr.io/gsingh704/agy-cli:1.2.0
+    image: ghcr.io/gsingh704/agy-cli:1.3.0
     restart: on-failure
     init: true
     user: "1000:1000"
     environment:
       HOME: /home/coder
       TERM: xterm-256color
-      PATH: /home/coder/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      PATH: /home/coder/android/cmdline-tools/latest/bin:/home/coder/android/platform-tools:/home/coder/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
       AGY_REMOTE_CONTROL: "true"
       AGY_INSTANCE_NAME: "umbrel-agy"
+      AGY_YOLO_MODE: "false"
     volumes:
-      - ${APP_DATA_DIR}/data:/home/coder
+      - ${UMBREL_ROOT}/home/Dev:/home/coder

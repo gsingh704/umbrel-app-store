@@ -7,7 +7,7 @@ services:
       APP_PORT: 7682
 
   server:
-    image: ghcr.io/gsingh704/android-tools:1.0.0
+    image: ghcr.io/gsingh704/android-tools:1.1.0
     restart: on-failure
     init: true
     user: "1000:1000"
@@ -19,4 +19,4 @@ services:
       JAVA_HOME: /usr/lib/jvm/java-21-openjdk-amd64
       PATH: /home/coder/android/cmdline-tools/latest/bin:/home/coder/android/platform-tools:/home/coder/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     volumes:
-      - ${APP_DATA_DIR}/data:/home/coder
+      - ${UMBREL_ROOT}/home/Dev:/home/coder

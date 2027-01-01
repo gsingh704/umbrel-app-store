@@ -18,8 +18,12 @@ Personal Community App Store for [umbrelOS](https://umbrel.com) (`id: gsingh`).
 
 | App | ID | Port | Description |
 | --- | --- | --- | --- |
-| **agy CLI** | `gsingh-agy-cli` | `7681` | Launches Google Antigravity CLI (`agy`) directly with automatic Remote Control (`umbrel-agy`). |
+| **agy CLI** | `gsingh-agy-cli` | `7681` | Launches Google Antigravity CLI (`agy`) directly with automatic Remote Control (`umbrel-agy`) and optional `AGY_YOLO_MODE` toggle (off by default). |
 | **Android Tools** | `gsingh-android-tools` | `7682` | `adb`, `fastboot`, OpenJDK 21, and Android SDK `cmdline-tools` under `/home/coder/android`. |
+
+## Shared Dev Home (`/Home/Dev`)
+
+All devtools apps in this store mount `${UMBREL_ROOT}/home/Dev` to `/home/coder` (also exposed via `folderAccess` as **Shared Dev Home**), so dotfiles, `.local/bin`, `.config`, `.gemini`, `android/`, and `workspace/` are shared as one common home directory.
 
 ## Container Images
 

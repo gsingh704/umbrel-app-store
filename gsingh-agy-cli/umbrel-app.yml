@@ -1,29 +1,52 @@
-manifestVersion: 1
+manifestVersion: 1.1
 id: gsingh-agy-cli
+environment:
+  - name: AGY_YOLO_MODE
+    services:
+      - server
+    default: "false"
+    options:
+      - "true"
+    note: >-
+      Select true to launch agy with --dangerously-skip-permissions
+      (auto-approves all tool permission requests without prompting). Off by
+      default.
+folderAccess:
+  - id: dev-home
+    name: Shared Dev Home
+    note: >-
+      Shared /home/coder root for agy CLI, Android Tools, and future devtools
+      apps (dotfiles, .local/bin, SDK, and workspace). Defaults to /Home/Dev.
+    mounts:
+      - service: server
+        targetPath: /home/coder
+        readOnly: false
 name: agy CLI
 tagline: Google Antigravity CLI right in your browser
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-agy-cli/icon.svg
 category: developer
-version: "1.2.0"
+version: "1.3.0"
 port: 7681
 description: >-
   Launch Google Antigravity CLI (agy) directly from your Umbrel dashboard.
 
 
-  Opening the app drops you straight into agy inside ~/workspace. Your agy
-  binary, workspace, conversation history, and sign-in configuration are stored
-  persistently in Umbrel app data. On first launch, the official agy installer
-  runs automatically so the container image stays small and always starts with
-  the latest CLI release.
+  Opening the app drops you straight into agy inside ~/workspace. All devtools
+  apps in this store share /Home/Dev as /home/coder so dotfiles, .local/bin,
+  conversation history, SDKs, and projects live in one common home directory.
+  On first launch, the official agy installer runs automatically so the
+  container image stays small and always starts with the latest CLI release.
 
 
   - Launches straight into agy (exit anytime for an optional bash shell)
+
+  - Optional YOLO mode toggle (AGY_YOLO_MODE, off by default) in App Settings
 
   - Always-on Remote Control daemon auto-starts after sign-in as umbrel-agy (antigravity.google.com)
 
   - Pre-installed basics: git, curl, jq, nano, tmux, openssh-client
 
-  - Persistent home directory and workspace across updates and restarts
+  - Shared /Home/Dev home directory across devtools apps
 developer: Gurjant Singh
 website: https://github.com/gsingh704/umbrel-app-store
 submitter: Gurjant Singh
@@ -32,9 +55,10 @@ repo: https://github.com/gsingh704/umbrel-app-store
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  Opening the app now launches straight into agy instead of a bash prompt.
-  If you exit agy, press Enter to relaunch it or type 'shell' for bash.
-  Also cleaned up formatting in the app store description.
+  Added opt-in AGY_YOLO_MODE setting (off by default) to pass
+  --dangerously-skip-permissions when launching agy. Switched /home/coder to the
+  shared /Home/Dev directory so agy CLI, Android Tools, and future devtools apps
+  share one home, dotfiles, binaries, SDK, and workspace.
 dependencies: []
 path: ""
 defaultUsername: ""

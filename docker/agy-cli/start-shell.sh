@@ -39,8 +39,16 @@ fi
 
 cd "$HOME/workspace" || cd "$HOME"
 
+AGY_ARGS=()
+case "${AGY_YOLO_MODE:-false}" in
+  true|TRUE|1|yes|YES|on|ON)
+    AGY_ARGS+=(--dangerously-skip-permissions)
+    echo "[agy] YOLO mode enabled via AGY_YOLO_MODE=${AGY_YOLO_MODE} (--dangerously-skip-permissions)"
+    ;;
+esac
+
 while true; do
-  agy
+  agy "${AGY_ARGS[@]}"
   exit_code=$?
   echo ""
   read -r -p "agy exited (code ${exit_code}). Press Enter to relaunch agy, or type 'shell' for bash: " choice || break
