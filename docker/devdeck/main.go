@@ -15,6 +15,7 @@ import (
 	"devdeck/internal/runner"
 	"devdeck/internal/store"
 	"devdeck/internal/terminal"
+	"devdeck/internal/webproc"
 )
 
 //go:embed web/*
@@ -40,6 +41,8 @@ func main() {
 	defer termMgr.StopAll()
 	guiMgr := gui.NewManager()
 	defer guiMgr.StopAll()
+	webMgr := webproc.NewManager()
+	defer webMgr.StopAll()
 
 	archOK := runner.DetectArch()
 	useMock := !archOK
@@ -223,6 +226,23 @@ location.replace('vnc.html?autoconnect=1&resize=scale&path=' + encodeURIComponen
 		guiMgr.ServeStatic(w, req)
 	})
 
+	// Auto-starting native web app reverse proxy (code-server, opencode web, filebrowser, dufs, glances, etc.)
+	mux.HandleFunc("/web/{name}", func(w http.ResponseWriter, req *http.Request) {
+		name := req.PathValue("name")
+		w.Header().Set("Location", name+"/")
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	})
+	mux.HandleFunc("/web/{name}/", func(w http.ResponseWriter, req *http.Request) {
+		name := req.PathValue("name")
+		sys, err := s.Get()
+		if err != nil {
+			http.Error(w, "failed to load system", http.StatusInternalServerError)
+			return
+		}
+		meta := sys.Config.AppMeta[name]
+		webMgr.Serve(w, req, name, meta.Cmd, meta.Port)
+	})
+
 	// Live per-app ttyd reverse proxy (HTTP + WebSocket on DevDeck's single port)
 	mux.HandleFunc("/term/{name}", func(w http.ResponseWriter, req *http.Request) {
 		name := req.PathValue("name")
@@ -277,17 +297,11 @@ location.replace('vnc.html?autoconnect=1&resize=scale&path=' + encodeURIComponen
 			return
 		}
 
-		// Web apps with a custom port (other than default ttyd) redirect straight to their port in live mode
-		if meta.Mode == "web" && name != "ttyd" && !r.IsMock() && sys.Status == "running" && meta.Port > 0 {
-			host := req.Host
-			if idx := strings.LastIndex(host, ":"); idx != -1 && !strings.HasSuffix(host, "]") {
-				host = host[:idx]
-			}
-			scheme := "http"
-			if req.TLS != nil || strings.EqualFold(req.Header.Get("X-Forwarded-Proto"), "https") {
-				scheme = "https"
-			}
-			http.Redirect(w, req, fmt.Sprintf("%s://%s:%d", scheme, host, meta.Port), http.StatusTemporaryRedirect)
+		// Native web apps (code-server, opencode web, filebrowser, dufs, glances, jupyterlab, marimo)
+		// auto-start on demand and proxy through DevDeck's single port!
+		if meta.Mode == "web" && name != "ttyd" && meta.Port > 0 {
+			w.Header().Set("Location", "../web/"+name+"/")
+			w.WriteHeader(http.StatusTemporaryRedirect)
 			return
 		}
 

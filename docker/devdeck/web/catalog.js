@@ -1,29 +1,32 @@
 // Verified Dec 2026 Arch Linux (extra) & AUR curated developer marketplace.
-// Every package name was checked live against archlinux.org and aur.archlinux.org.
+// Web-native & TUI/CLI-first — every package name checked live on archlinux.org / aur.archlinux.org.
 window.DEVDECK_CATALOG = [
-  // AI Coding Agents
-  { name: "opencode", label: "OpenCode", category: "AI Agents", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "opencode", icon: "sparkles", desc: "Open-source terminal AI coding agent supporting 75+ model providers." },
-  { name: "claude-code", label: "Claude Code", category: "AI Agents", source: "aur", repo: "aur", kind: "cli", mode: "terminal", cmd: "claude", icon: "bot", desc: "Anthropic's autonomous terminal coding agent with MCP and subagents." },
+  // AI Coding Agents (CLI / TUI / Native Web)
+  { name: "opencode", label: "OpenCode (Web)", category: "AI Agents", source: "pacman", repo: "extra", kind: "web", mode: "web", port: 4096, cmd: "opencode web --hostname 127.0.0.1 --port 4096", icon: "sparkles", desc: "Open-source AI coding agent with native browser UI (or switch to TUI in gear)." },
+  { name: "claude-code", label: "Claude Code", category: "AI Agents", source: "aur", repo: "aur", kind: "cli", mode: "terminal", cmd: "claude", icon: "bot", desc: "Anthropic's autonomous terminal coding agent with MCP & subagents." },
   { name: "openai-codex", label: "Codex CLI", category: "AI Agents", source: "pacman", repo: "extra", kind: "cli", mode: "terminal", cmd: "codex", icon: "cpu", desc: "OpenAI's open-source terminal coding agent." },
   { name: "gemini-cli", label: "Gemini CLI", category: "AI Agents", source: "pacman", repo: "extra", kind: "cli", mode: "terminal", cmd: "gemini", icon: "stars", desc: "Google's open-source CLI agent for large-context codebases." },
   { name: "antigravity-cli", label: "Antigravity CLI", category: "AI Agents", source: "aur", repo: "aur", kind: "cli", mode: "terminal", cmd: "agy", icon: "rocket", desc: "Google Antigravity terminal agent." },
   { name: "aider-chat", label: "Aider", category: "AI Agents", source: "aur", repo: "aur", kind: "cli", mode: "terminal", cmd: "aider", icon: "message-square-code", desc: "Git-native AI pair programmer in your terminal." },
   { name: "aichat", label: "AIChat", category: "AI Agents", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "aichat", icon: "terminal", desc: "All-in-one LLM CLI/REPL with shell assistant and RAG." },
 
-  // Editors & IDEs
+  // Editors, IDEs & Notebooks (Native Web & TUI first)
+  { name: "code-server", label: "VS Code (Web)", category: "Editors & IDEs", source: "aur", repo: "aur", kind: "web", mode: "web", port: 8080, cmd: "code-server --bind-addr 127.0.0.1:8080 --auth none /home/coder", icon: "code-2", desc: "Native VS Code right in your browser — crisp fonts, zero VNC overhead." },
   { name: "neovim", label: "Neovim", category: "Editors & IDEs", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "nvim", icon: "file-pen-line", desc: "Hyperextensible modal code editor." },
-  { name: "helix", label: "Helix", category: "Editors & IDEs", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "hx", icon: "code-2", desc: "Post-modern Rust editor with built-in LSP & tree-sitter." },
+  { name: "helix", label: "Helix", category: "Editors & IDEs", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "hx", icon: "square-code", desc: "Post-modern Rust modal editor with built-in LSP & tree-sitter." },
   { name: "micro", label: "Micro", category: "Editors & IDEs", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "micro", icon: "file-text", desc: "Modern terminal editor with familiar Ctrl-S/Ctrl-C bindings." },
-  { name: "antigravity", label: "Antigravity IDE", category: "Editors & IDEs", source: "aur", repo: "aur", kind: "gui", mode: "gui", cmd: "antigravity", icon: "monitor", desc: "Agentic desktop IDE (opens via built-in noVNC desktop)." },
-  { name: "zed", label: "Zed", category: "Editors & IDEs", source: "pacman", repo: "extra", kind: "gui", mode: "gui", cmd: "zeditor", icon: "zap", desc: "High-performance Rust code editor (opens via noVNC)." },
-  { name: "vscodium-bin", label: "VSCodium", category: "Editors & IDEs", source: "aur", repo: "aur", kind: "gui", mode: "gui", cmd: "codium", icon: "app-window", desc: "Telemetry-free VS Code binary (opens via noVNC)." },
+  { name: "jupyterlab", label: "JupyterLab", category: "Editors & IDEs", source: "pacman", repo: "extra", kind: "web", mode: "web", port: 8888, cmd: "jupyter lab --ip=127.0.0.1 --port=8888 --no-browser --ServerApp.token='' --ServerApp.base_url=/web/jupyterlab/ --ServerApp.root_dir=/home/coder", icon: "flask-conical", desc: "Native browser notebooks, editor & data workbench." },
+  { name: "marimo", label: "marimo", category: "Editors & IDEs", source: "aur", repo: "aur", kind: "web", mode: "web", port: 2718, cmd: "marimo edit --host 127.0.0.1 --port 2718 --no-token --headless", icon: "sparkles", desc: "Modern reactive Python notebook web app." },
+  { name: "antigravity", label: "Antigravity IDE", category: "Editors & IDEs", source: "aur", repo: "aur", kind: "gui", mode: "gui", cmd: "antigravity", icon: "monitor", desc: "Desktop-only Electron IDE (runs via built-in noVNC desktop)." },
 
-  // File Managers & Disk
+  // File Managers (Web & TUI)
+  { name: "filebrowser-bin", label: "FileBrowser", category: "Files", source: "aur", repo: "aur", kind: "web", mode: "web", port: 8082, cmd: "filebrowser -a 127.0.0.1 -p 8082 -b /web/filebrowser-bin -r /home/coder --noauth", icon: "hard-drive", desc: "Clean native web file manager & editor for /home/coder." },
+  { name: "dufs", label: "dufs", category: "Files", source: "aur", repo: "aur", kind: "web", mode: "web", port: 8083, cmd: "dufs -b 127.0.0.1 -p 8083 --path-prefix /web/dufs -A /home/coder", icon: "folder-sync", desc: "Ultra-light Rust web file server with upload, edit & search." },
+  { name: "miniserve", label: "miniserve", category: "Files", source: "pacman", repo: "extra", kind: "web", mode: "web", port: 8084, cmd: "miniserve --interfaces 127.0.0.1 --port 8084 --upload-files /home/coder", icon: "upload", desc: "Instant Rust HTTP file browser & uploader." },
   { name: "yazi", label: "Yazi", category: "Files", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "yazi", icon: "folder-open", desc: "Blazing-fast Rust terminal file manager with previews." },
   { name: "superfile", label: "Superfile", category: "Files", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "spf", icon: "folders", desc: "Modern, polished multi-pane TUI file manager." },
   { name: "ranger", label: "Ranger", category: "Files", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "ranger", icon: "folder-tree", desc: "Classic Vim-keybinding console file manager." },
   { name: "mc", label: "Midnight Cmdr", category: "Files", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "mc", icon: "columns-2", desc: "Dual-pane visual terminal file manager." },
-  { name: "filebrowser-bin", label: "FileBrowser", category: "Files", source: "aur", repo: "aur", kind: "web", mode: "web", port: 8082, cmd: "filebrowser -a 0.0.0.0 -p 8082 -r /home/coder", icon: "hard-drive", desc: "Self-hosted web file manager for /home/coder (port 8082)." },
   { name: "ncdu", label: "ncdu", category: "Files", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "ncdu", icon: "pie-chart", desc: "Fast interactive disk usage analyzer." },
   { name: "dust", label: "dust", category: "Files", source: "pacman", repo: "extra", kind: "cli", mode: "terminal", cmd: "dust", icon: "bar-chart-3", desc: "Intuitive visual tree view of disk usage." },
 
@@ -43,17 +46,18 @@ window.DEVDECK_CATALOG = [
   { name: "glow", label: "Glow", category: "DB & API", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "glow", icon: "book-open", desc: "Interactive terminal Markdown reader & file browser." },
 
   // System & Multiplexers
+  { name: "glances", label: "Glances (Web)", category: "System", source: "pacman", repo: "extra", kind: "web", mode: "web", port: 61208, cmd: "glances -w -B 127.0.0.1 -p 61208", icon: "activity", desc: "Native web + TUI real-time CPU, RAM, disk & process monitor." },
   { name: "zellij", label: "Zellij", category: "System", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "zellij", icon: "layout-panel-left", desc: "Next-gen terminal workspace & pane manager." },
   { name: "tmux", label: "Tmux", category: "System", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "tmux", icon: "columns-2", desc: "Classic persistent terminal multiplexer." },
-  { name: "btop", label: "btop", category: "System", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "btop", icon: "activity", desc: "Visual CPU, memory, disk, network & process monitor." },
-  { name: "bottom", label: "bottom", category: "System", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "btm", icon: "gauge", desc: "Customizable Rust system monitor TUI." },
+  { name: "btop", label: "btop", category: "System", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "btop", icon: "gauge", desc: "Visual TUI resource & process monitor." },
+  { name: "bottom", label: "bottom", category: "System", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "btm", icon: "bar-chart-2", desc: "Customizable Rust system monitor TUI." },
   { name: "duf", label: "duf", category: "System", source: "pacman", repo: "extra", kind: "cli", mode: "terminal", cmd: "duf", icon: "disc-3", desc: "Clean disk usage/free overview utility." },
 
   // Dev Infra & Modern Shell
   { name: "lazydocker", label: "Lazydocker", category: "Dev Infra", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "lazydocker", icon: "container", desc: "Simple terminal UI for Docker & Compose." },
   { name: "k9s", label: "k9s", category: "Dev Infra", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "k9s", icon: "network", desc: "Fast keyboard-driven Kubernetes cluster TUI." },
   { name: "mise", label: "mise", category: "Dev Infra", source: "pacman", repo: "extra", kind: "cli", mode: "terminal", cmd: "mise --help", icon: "layers", desc: "Polyglot runtime & tool version manager (Node, Python, Go, Rust)." },
-  { name: "uv", label: "uv", category: "Dev Infra", source: "pacman", repo: "extra", kind: "cli", mode: "terminal", cmd: "uv --help", icon: "flask-conical", desc: "Ultra-fast Python package & project manager." },
+  { name: "uv", label: "uv", category: "Dev Infra", source: "pacman", repo: "extra", kind: "cli", mode: "terminal", cmd: "uv --help", icon: "zap", desc: "Ultra-fast Python package & project manager." },
   { name: "just", label: "just", category: "Dev Infra", source: "pacman", repo: "extra", kind: "cli", mode: "terminal", cmd: "just --list", icon: "list-checks", desc: "Handy command runner for project recipes." },
   { name: "fzf", label: "fzf", category: "Dev Infra", source: "pacman", repo: "extra", kind: "cli", mode: "terminal", cmd: "fzf", icon: "list-filter", desc: "General-purpose command-line fuzzy finder." },
   { name: "bat", label: "bat", category: "Dev Infra", source: "pacman", repo: "extra", kind: "cli", mode: "terminal", cmd: "bat --help", icon: "file-code", desc: "cat clone with syntax highlighting & Git integration." },
