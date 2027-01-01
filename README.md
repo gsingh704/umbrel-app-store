@@ -20,7 +20,7 @@ Personal Community App Store for [umbrelOS](https://umbrel.com) (`id: gsingh`).
 | --- | --- | --- | --- |
 | **agy CLI** | `gsingh-agy-cli` | `7681` | Launches Google Antigravity CLI (`agy`) directly with automatic Remote Control (`umbrel-agy`) and optional `AGY_YOLO_MODE` toggle (off by default). |
 | **Android Tools** | `gsingh-android-tools` | `7682` | `adb`, `fastboot`, OpenJDK 21, and Android SDK `cmdline-tools` under `/home/coder/android`. |
-| **DevDeck** | `gsingh-devdeck` | `7690` | Lightweight mini-Coder: Launcher, *yay-style* Dockerfile Template Store (`arch-dev`, `ubuntu-dev`, `android-tools`), Visual Builder, and SSE build logs. |
+| **DevDeck** | `gsingh-devdeck` | `7690` | Self-contained Arch Linux desktop launcher: pinned app grid with per-app `ttyd` terminals, live `pacman`/AUR App Store, and declarative Dockerfile editor. |
 
 ## Shared Dev Home (`/Home/Dev`)
 

@@ -6,43 +6,85 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 )
 
-var slugRe = regexp.MustCompile(`[^a-z0-9-]+`)
-
-type Template struct {
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Tagline      string   `json:"tagline"`
-	Description  string   `json:"description"`
-	Distro       string   `json:"distro"`
-	Category     string   `json:"category"`
-	BaseImage    string   `json:"baseImage"`
-	DefaultPort  int      `json:"defaultPort"`
-	DefaultShell string   `json:"defaultShell"`
-	Packages     []string `json:"packages"`
-	AURPackages  []string `json:"aurPackages,omitempty"`
-	Featured     bool     `json:"featured,omitempty"`
-	Maintainer   string   `json:"maintainer,omitempty"`
+type EnvVar struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
 }
 
-type Workspace struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	TemplateID  string `json:"templateId"`
-	Distro      string `json:"distro"`
-	Status      string `json:"status"` // stopped, building, running, error
-	Port        int    `json:"port"`
-	SharedHome  bool   `json:"sharedHome"`
-	CreatedAt   string `json:"createdAt"`
-	UpdatedAt   string `json:"updatedAt"`
-	LastBuildAt string `json:"lastBuildAt,omitempty"`
-	LastError   string `json:"lastError,omitempty"`
+// AppMeta defines how an installed Arch app launches from the Home desktop.
+type AppMeta struct {
+	Label  string `json:"label,omitempty"` // optional display name on Home (e.g. "Terminal")
+	Mode   string `json:"mode"`            // "terminal" (default) or "web"
+	Cmd    string `json:"cmd"`             // command to run inside container (e.g. "nvim", "agy")
+	Port   int    `json:"port"`            // optional web port exposed by Dockerfile & compose.yaml
+	Pinned *bool  `json:"pinned"`          // nil = use default (hide plumbing, show apps)
+}
+
+// ArchConfig holds every declarative Dockerfile + Compose setting for the single Arch system.
+type ArchConfig struct {
+	Name           string             `json:"name"`
+	BaseImage      string             `json:"baseImage"`
+	Port           int                `json:"port"`
+	SharedHome     bool               `json:"sharedHome"`
+	Username       string             `json:"username"`
+	UID            int                `json:"uid"`
+	GID            int                `json:"gid"`
+	Passwordless   bool               `json:"passwordlessSudo"`
+	Shell          string             `json:"shell"`
+	Workdir        string             `json:"workdir"`
+	Locale         string             `json:"locale"`
+	Timezone       string             `json:"timezone"`
+	EnableTTYD     bool               `json:"enableTtyd"`
+	TTYDTitle      string             `json:"ttydTitle"`
+	CleanCache     bool               `json:"cleanCache"`
+	PacmanPackages []string           `json:"pacmanPackages"`
+	AURPackages    []string           `json:"aurPackages"`
+	EnvVars        []EnvVar           `json:"envVars"`
+	AppMeta        map[string]AppMeta `json:"appMeta"`
+	CustomRun      string             `json:"customRun"`
+}
+
+func DefaultConfig() ArchConfig {
+	return ArchConfig{
+		Name:           "Arch Dev",
+		BaseImage:      "archlinux:latest",
+		Port:           7690,
+		SharedHome:     true,
+		Username:       "coder",
+		UID:            1000,
+		GID:            1000,
+		Passwordless:   true,
+		Shell:          "/bin/bash",
+		Workdir:        "/home/coder",
+		Locale:         "C.UTF-8",
+		Timezone:       "UTC",
+		EnableTTYD:     true,
+		TTYDTitle:      "DevDeck",
+		CleanCache:     true,
+		PacmanPackages: []string{"base-devel", "git", "curl", "tmux", "neovim", "ripgrep", "fd", "jq", "unzip", "openssh", "ttyd"},
+		AURPackages:    []string{},
+		EnvVars:        []EnvVar{{Key: "TERM", Value: "xterm-256color"}},
+		AppMeta: map[string]AppMeta{
+			"ttyd":       {Label: "Terminal", Mode: "web", Cmd: "ttyd", Port: 7701, Pinned: boolPtr(true)},
+			"neovim":     {Label: "Neovim", Mode: "terminal", Cmd: "nvim", Pinned: boolPtr(true)},
+			"tmux":       {Label: "Tmux", Mode: "terminal", Cmd: "tmux", Pinned: boolPtr(true)},
+			"base-devel": {Mode: "terminal", Cmd: "gcc --version", Pinned: boolPtr(false)},
+			"git":        {Mode: "terminal", Cmd: "git", Pinned: boolPtr(false)},
+			"curl":       {Mode: "terminal", Cmd: "curl", Pinned: boolPtr(false)},
+			"ripgrep":    {Mode: "terminal", Cmd: "rg --help", Pinned: boolPtr(false)},
+			"fd":         {Mode: "terminal", Cmd: "fd", Pinned: boolPtr(false)},
+			"jq":         {Mode: "terminal", Cmd: "jq", Pinned: boolPtr(false)},
+			"unzip":      {Mode: "terminal", Cmd: "unzip", Pinned: boolPtr(false)},
+			"openssh":    {Mode: "terminal", Cmd: "ssh", Pinned: boolPtr(false)},
+		},
+		CustomRun: "",
+	}
 }
 
 type Files struct {
@@ -51,332 +93,357 @@ type Files struct {
 	Env        string `json:"env"`
 }
 
-type TemplateDetail struct {
-	Template
-	Files Files `json:"files"`
+type System struct {
+	Status      string     `json:"status"` // running, building, stopped, error
+	Dirty       bool       `json:"dirty"`  // true when config changed since last rebuild
+	Config      ArchConfig `json:"config"`
+	UpdatedAt   string     `json:"updatedAt"`
+	LastBuildAt string     `json:"lastBuildAt,omitempty"`
+	LastError   string     `json:"lastError,omitempty"`
 }
 
-type WorkspaceDetail struct {
-	Workspace
+type SystemDetail struct {
+	System
 	Files Files `json:"files"`
 }
 
 type Store struct {
-	mu           sync.RWMutex
-	templatesDir string
-	workspacesDir string
+	mu  sync.RWMutex
+	dir string
 }
 
 func New(dataDir string) (*Store, error) {
-	tDir := filepath.Join(dataDir, "templates")
-	wDir := filepath.Join(dataDir, "workspaces")
-	if err := os.MkdirAll(tDir, 0o755); err != nil {
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(wDir, 0o755); err != nil {
-		return nil, err
+	s := &Store{dir: dataDir}
+	if _, err := os.Stat(filepath.Join(dataDir, "system.json")); errors.Is(err, os.ErrNotExist) {
+		now := time.Now().UTC().Format(time.RFC3339)
+		sys := System{
+			Status:    "stopped",
+			Dirty:     false,
+			Config:    DefaultConfig(),
+			UpdatedAt: now,
+		}
+		if err := s.writeLocked(sys, RenderFiles(sys.Config)); err != nil {
+			return nil, err
+		}
 	}
-	return &Store{templatesDir: tDir, workspacesDir: wDir}, nil
+	return s, nil
 }
 
-func (s *Store) WorkspacesDir() string {
-	return s.workspacesDir
-}
+func (s *Store) Dir() string { return s.dir }
 
-func (s *Store) WorkspaceDir(id string) string {
-	return filepath.Join(s.workspacesDir, filepath.Base(id))
-}
-
-func Slugify(name string) string {
-	v := strings.ToLower(strings.TrimSpace(name))
-	v = strings.ReplaceAll(v, "_", "-")
-	v = strings.ReplaceAll(v, " ", "-")
-	v = slugRe.ReplaceAllString(v, "")
-	v = strings.Trim(v, "-")
-	if v == "" {
-		v = "workspace"
+func RenderFiles(c ArchConfig) Files {
+	c = NormalizeConfig(c)
+	return Files{
+		Dockerfile: RenderDockerfile(c),
+		Compose:    RenderCompose(c),
+		Env:        RenderEnv(c),
 	}
-	return v
 }
 
-func (s *Store) ListTemplates(query, category string) ([]Template, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func RenderDockerfile(c ArchConfig) string {
+	c = NormalizeConfig(c)
 
-	entries, err := os.ReadDir(s.templatesDir)
-	if err != nil {
-		return nil, err
+	pac := append([]string(nil), c.PacmanPackages...)
+	if c.EnableTTYD && !contains(pac, "ttyd") {
+		pac = append(pac, "ttyd")
 	}
-	q := strings.ToLower(strings.TrimSpace(query))
-	cat := strings.ToLower(strings.TrimSpace(category))
+	if len(c.AURPackages) > 0 {
+		for _, req := range []string{"base-devel", "git"} {
+			if !contains(pac, req) {
+				pac = append([]string{req}, pac...)
+			}
+		}
+	}
+	switch c.Shell {
+	case "/bin/zsh":
+		if !contains(pac, "zsh") {
+			pac = append(pac, "zsh")
+		}
+	case "/usr/bin/fish":
+		if !contains(pac, "fish") {
+			pac = append(pac, "fish")
+		}
+	}
 
-	out := make([]Template, 0, len(entries))
-	for _, e := range entries {
-		if !e.IsDir() {
+	var b strings.Builder
+	b.WriteString("FROM golang:1.23-alpine AS build\n")
+	b.WriteString("WORKDIR /src\n")
+	b.WriteString("COPY go.mod ./\n")
+	b.WriteString("COPY . .\n")
+	b.WriteString("RUN CGO_ENABLED=0 GOOS=linux go build -o /out/devdeck .\n\n")
+	fmt.Fprintf(&b, "FROM %s\n\n", c.BaseImage)
+
+	homeDir := "/home/" + c.Username
+	envs := []string{
+		fmt.Sprintf("HOME=%s", homeDir),
+		fmt.Sprintf("LANG=%s", c.Locale),
+		fmt.Sprintf("TZ=%s", c.Timezone),
+	}
+	for _, ev := range c.EnvVars {
+		k := strings.TrimSpace(ev.Key)
+		if k == "" || k == "HOME" || k == "LANG" || k == "TZ" {
 			continue
 		}
-		t, err := readTemplateMeta(filepath.Join(s.templatesDir, e.Name()))
-		if err != nil {
-			continue
+		envs = append(envs, fmt.Sprintf("%s=%s", k, ev.Value))
+	}
+	b.WriteString("ENV " + strings.Join(envs, " \\\n    ") + "\n\n")
+
+	b.WriteString("RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone && \\\n")
+	b.WriteString("    pacman -Syu --noconfirm")
+	if len(pac) > 0 {
+		b.WriteString(" && \\\n    pacman -S --noconfirm --needed \\\n")
+		for _, p := range pac {
+			fmt.Fprintf(&b, "      %s \\\n", p)
 		}
-		if cat != "" && cat != "all" && strings.ToLower(t.Category) != cat && strings.ToLower(t.Distro) != cat {
-			continue
+	}
+	if c.CleanCache {
+		b.WriteString("    && pacman -Scc --noconfirm && \\\n    ")
+	} else {
+		b.WriteString("    && \\\n    ")
+	}
+	fmt.Fprintf(&b, "groupadd -g %d %s && \\\n", c.GID, c.Username)
+	fmt.Fprintf(&b, "    useradd -m -u %d -g %d -s %s %s", c.UID, c.GID, c.Shell, c.Username)
+	if c.Passwordless {
+		fmt.Fprintf(&b, " && \\\n    echo \"%s ALL=(ALL) NOPASSWD: ALL\" > /etc/sudoers.d/%s", c.Username, c.Username)
+	}
+	b.WriteString("\n\n")
+
+	df := strings.ReplaceAll(b.String(), "\\\n    && ", "&& ")
+	b.Reset()
+	b.WriteString(df)
+
+	fmt.Fprintf(&b, "USER %d:%d\n", c.UID, c.GID)
+	fmt.Fprintf(&b, "WORKDIR %s\n\n", c.Workdir)
+
+	if len(c.AURPackages) > 0 {
+		b.WriteString("# Bootstrap yay-bin and install AUR packages\n")
+		b.WriteString("RUN git clone --depth 1 https://aur.archlinux.org/yay-bin.git /tmp/yay-bin && \\\n")
+		b.WriteString("    cd /tmp/yay-bin && makepkg -si --noconfirm && \\\n")
+		b.WriteString("    rm -rf /tmp/yay-bin && \\\n")
+		fmt.Fprintf(&b, "    yay -S --noconfirm --needed %s", strings.Join(c.AURPackages, " "))
+		if c.CleanCache {
+			b.WriteString(" && \\\n    yay -Scc --noconfirm")
 		}
-		if q != "" {
-			hay := strings.ToLower(strings.Join([]string{
-				t.ID, t.Name, t.Tagline, t.Description, t.Distro, t.Category,
-				strings.Join(t.Packages, " "), strings.Join(t.AURPackages, " "),
-			}, " "))
-			if !strings.Contains(hay, q) {
+		b.WriteString("\n\n")
+	}
+
+	if strings.TrimSpace(c.CustomRun) != "" {
+		b.WriteString("# Custom commands\n")
+		for _, ln := range strings.Split(strings.TrimSpace(c.CustomRun), "\n") {
+			t := strings.TrimSpace(ln)
+			if t == "" {
 				continue
 			}
-		}
-		out = append(out, t)
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Featured != out[j].Featured {
-			return out[i].Featured
-		}
-		return out[i].Name < out[j].Name
-	})
-	return out, nil
-}
-
-func (s *Store) GetTemplate(id string) (TemplateDetail, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	dir := filepath.Join(s.templatesDir, filepath.Base(id))
-	t, err := readTemplateMeta(dir)
-	if err != nil {
-		return TemplateDetail{}, err
-	}
-	return TemplateDetail{Template: t, Files: readFiles(dir)}, nil
-}
-
-func (s *Store) ListWorkspaces() ([]Workspace, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	entries, err := os.ReadDir(s.workspacesDir)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Workspace, 0, len(entries))
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		w, err := readWorkspaceMeta(filepath.Join(s.workspacesDir, e.Name()))
-		if err != nil {
-			continue
-		}
-		out = append(out, w)
-	}
-	sort.Slice(out, func(i, j int) bool {
-		return out[i].CreatedAt > out[j].CreatedAt
-	})
-	return out, nil
-}
-
-func (s *Store) GetWorkspace(id string) (WorkspaceDetail, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	dir := s.WorkspaceDir(id)
-	w, err := readWorkspaceMeta(dir)
-	if err != nil {
-		return WorkspaceDetail{}, err
-	}
-	return WorkspaceDetail{Workspace: w, Files: readFiles(dir)}, nil
-}
-
-func (s *Store) CreateWorkspace(name, templateID string, port int, sharedHome bool) (WorkspaceDetail, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	tDir := filepath.Join(s.templatesDir, filepath.Base(templateID))
-	t, err := readTemplateMeta(tDir)
-	if err != nil {
-		return WorkspaceDetail{}, fmt.Errorf("template %q not found: %w", templateID, err)
-	}
-	files := readFiles(tDir)
-
-	baseID := Slugify(name)
-	id := baseID
-	for i := 2; ; i++ {
-		if _, err := os.Stat(filepath.Join(s.workspacesDir, id)); errors.Is(err, os.ErrNotExist) {
-			break
-		}
-		id = fmt.Sprintf("%s-%d", baseID, i)
-	}
-
-	if port <= 0 {
-		port = s.nextFreePortLocked(t.DefaultPort)
-	}
-
-	now := time.Now().UTC().Format(time.RFC3339)
-	w := Workspace{
-		ID:         id,
-		Name:       strings.TrimSpace(name),
-		TemplateID: t.ID,
-		Distro:     t.Distro,
-		Status:     "stopped",
-		Port:       port,
-		SharedHome: sharedHome,
-		CreatedAt:  now,
-		UpdatedAt:  now,
-	}
-	if w.Name == "" {
-		w.Name = id
-	}
-
-	// Render template placeholders in compose.yaml and .env
-	files.Compose = renderCompose(files.Compose, w)
-	if strings.TrimSpace(files.Env) == "" {
-		files.Env = fmt.Sprintf("WORKSPACE_ID=%s\nWORKSPACE_PORT=%d\nSHARED_HOME=%t\n", w.ID, w.Port, w.SharedHome)
-	} else {
-		files.Env = strings.ReplaceAll(files.Env, "{{WORKSPACE_ID}}", w.ID)
-		files.Env = strings.ReplaceAll(files.Env, "{{PORT}}", fmt.Sprintf("%d", w.Port))
-	}
-
-	wDir := filepath.Join(s.workspacesDir, id)
-	if err := os.MkdirAll(wDir, 0o755); err != nil {
-		return WorkspaceDetail{}, err
-	}
-	if err := writeWorkspaceMeta(wDir, w); err != nil {
-		return WorkspaceDetail{}, err
-	}
-	if err := writeFiles(wDir, files); err != nil {
-		return WorkspaceDetail{}, err
-	}
-	return WorkspaceDetail{Workspace: w, Files: files}, nil
-}
-
-func (s *Store) UpdateWorkspace(id string, name *string, port *int, sharedHome *bool, files *Files) (WorkspaceDetail, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	dir := s.WorkspaceDir(id)
-	w, err := readWorkspaceMeta(dir)
-	if err != nil {
-		return WorkspaceDetail{}, err
-	}
-	if name != nil && strings.TrimSpace(*name) != "" {
-		w.Name = strings.TrimSpace(*name)
-	}
-	if port != nil && *port > 0 {
-		w.Port = *port
-	}
-	if sharedHome != nil {
-		w.SharedHome = *sharedHome
-	}
-	w.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
-
-	if err := writeWorkspaceMeta(dir, w); err != nil {
-		return WorkspaceDetail{}, err
-	}
-	if files != nil {
-		if err := writeFiles(dir, *files); err != nil {
-			return WorkspaceDetail{}, err
-		}
-	}
-	return WorkspaceDetail{Workspace: w, Files: readFiles(dir)}, nil
-}
-
-func (s *Store) SetStatus(id, status, lastError string, built bool) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	dir := s.WorkspaceDir(id)
-	w, err := readWorkspaceMeta(dir)
-	if err != nil {
-		return err
-	}
-	w.Status = status
-	w.LastError = lastError
-	w.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
-	if built {
-		w.LastBuildAt = w.UpdatedAt
-	}
-	return writeWorkspaceMeta(dir, w)
-}
-
-func (s *Store) DeleteWorkspace(id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return os.RemoveAll(s.WorkspaceDir(id))
-}
-
-func (s *Store) nextFreePortLocked(preferred int) int {
-	if preferred <= 0 {
-		preferred = 7700
-	}
-	used := map[int]bool{}
-	entries, err := os.ReadDir(s.workspacesDir)
-	if err == nil {
-		for _, e := range entries {
-			if w, err := readWorkspaceMeta(filepath.Join(s.workspacesDir, e.Name())); err == nil {
-				used[w.Port] = true
+			if strings.HasPrefix(strings.ToUpper(t), "RUN ") {
+				b.WriteString(t + "\n")
+			} else {
+				b.WriteString("RUN " + t + "\n")
 			}
 		}
+		b.WriteString("\n")
 	}
-	p := preferred
-	for used[p] {
-		p++
+
+	if c.EnableTTYD {
+		ports := collectExposedPorts(c)
+		for _, p := range ports {
+			fmt.Fprintf(&b, "EXPOSE %d\n", p)
+		}
+		b.WriteString("\n")
+	} else {
+		ports := collectExtraWebPorts(c)
+		for _, p := range ports {
+			fmt.Fprintf(&b, "EXPOSE %d\n", p)
+		}
+		if len(ports) > 0 {
+			b.WriteString("\n")
+		}
 	}
-	return p
+	b.WriteString("COPY --from=build /out/devdeck /usr/local/bin/devdeck\n\n")
+	b.WriteString("CMD [\"devdeck\"]\n")
+	return b.String()
 }
 
-func renderCompose(raw string, w Workspace) string {
-	mountLine := "      - ./home:/home/coder"
-	if w.SharedHome {
-		mountLine = "      - ${SHARED_DEV_HOME:-/home/coder}:/home/coder"
+func collectExtraWebPorts(c ArchConfig) []int {
+	seen := map[int]bool{c.Port: true}
+	out := []int{}
+	for _, m := range c.AppMeta {
+		if m.Mode == "web" && m.Port > 0 && !seen[m.Port] {
+			seen[m.Port] = true
+			out = append(out, m.Port)
+		}
 	}
-	out := strings.ReplaceAll(raw, "{{WORKSPACE_ID}}", w.ID)
-	out = strings.ReplaceAll(out, "{{PORT}}", fmt.Sprintf("%d", w.Port))
-	out = strings.ReplaceAll(out, "{{HOME_MOUNT}}", mountLine)
+	sort.Ints(out)
 	return out
 }
 
-func readTemplateMeta(dir string) (Template, error) {
-	b, err := os.ReadFile(filepath.Join(dir, "template.json"))
-	if err != nil {
-		return Template{}, err
-	}
-	var t Template
-	if err := json.Unmarshal(b, &t); err != nil {
-		return Template{}, err
-	}
-	if t.ID == "" {
-		t.ID = filepath.Base(dir)
-	}
-	return t, nil
+func collectExposedPorts(c ArchConfig) []int {
+	out := []int{c.Port}
+	out = append(out, collectExtraWebPorts(c)...)
+	return out
 }
 
-func readWorkspaceMeta(dir string) (Workspace, error) {
-	b, err := os.ReadFile(filepath.Join(dir, "workspace.json"))
-	if err != nil {
-		return Workspace{}, err
+func RenderCompose(c ArchConfig) string {
+	c = NormalizeConfig(c)
+	homeDir := "/home/" + c.Username
+	mount := fmt.Sprintf("      - ./home:%s", homeDir)
+	if c.SharedHome {
+		mount = fmt.Sprintf("      - ${SHARED_DEV_HOME:-/home/coder}:%s", homeDir)
 	}
-	var w Workspace
-	if err := json.Unmarshal(b, &w); err != nil {
-		return Workspace{}, err
+	var b strings.Builder
+	b.WriteString("services:\n")
+	b.WriteString("  devdeck:\n")
+	b.WriteString("    build:\n")
+	b.WriteString("      context: .\n")
+	b.WriteString("      dockerfile: Dockerfile\n")
+	b.WriteString("    container_name: devdeck\n")
+	b.WriteString("    restart: unless-stopped\n")
+	b.WriteString("    ports:\n")
+	for _, p := range collectExposedPorts(c) {
+		fmt.Fprintf(&b, "      - \"%d:%d\"\n", p, p)
 	}
-	return w, nil
+	b.WriteString("    environment:\n")
+	fmt.Fprintf(&b, "      - PORT=%d\n", c.Port)
+	b.WriteString("      - DATA_DIR=/data\n")
+	fmt.Fprintf(&b, "      - HOME=%s\n", homeDir)
+	fmt.Fprintf(&b, "      - TZ=%s\n", c.Timezone)
+	b.WriteString("    volumes:\n")
+	b.WriteString("      - ./data:/data\n")
+	b.WriteString(mount + "\n")
+	return b.String()
 }
 
-func writeWorkspaceMeta(dir string, w Workspace) error {
-	b, err := json.MarshalIndent(w, "", "  ")
+func RenderEnv(c ArchConfig) string {
+	c = NormalizeConfig(c)
+	var b strings.Builder
+	fmt.Fprintf(&b, "PORT=%d\n", c.Port)
+	b.WriteString("SHARED_DEV_HOME=/home/coder\n")
+	for _, ev := range c.EnvVars {
+		if strings.TrimSpace(ev.Key) == "" {
+			continue
+		}
+		fmt.Fprintf(&b, "%s=%s\n", ev.Key, ev.Value)
+	}
+	return b.String()
+}
+
+func NormalizeConfig(c ArchConfig) ArchConfig {
+	def := DefaultConfig()
+	if strings.TrimSpace(c.Name) == "" {
+		c.Name = def.Name
+	}
+	if strings.TrimSpace(c.BaseImage) == "" {
+		c.BaseImage = def.BaseImage
+	}
+	if c.Port <= 0 {
+		c.Port = def.Port
+	}
+	if strings.TrimSpace(c.Username) == "" {
+		c.Username = def.Username
+	}
+	if c.UID <= 0 {
+		c.UID = def.UID
+	}
+	if c.GID <= 0 {
+		c.GID = def.GID
+	}
+	if strings.TrimSpace(c.Shell) == "" {
+		c.Shell = def.Shell
+	}
+	if strings.TrimSpace(c.Workdir) == "" {
+		c.Workdir = "/home/" + c.Username
+	}
+	if strings.TrimSpace(c.Locale) == "" {
+		c.Locale = def.Locale
+	}
+	if strings.TrimSpace(c.Timezone) == "" {
+		c.Timezone = def.Timezone
+	}
+	if c.PacmanPackages == nil {
+		c.PacmanPackages = def.PacmanPackages
+	}
+	if c.AURPackages == nil {
+		c.AURPackages = []string{}
+	}
+	if c.EnvVars == nil {
+		c.EnvVars = def.EnvVars
+	}
+	if c.AppMeta == nil {
+		c.AppMeta = map[string]AppMeta{}
+	}
+	return c
+}
+
+func (s *Store) Get() (SystemDetail, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	sys, err := s.readMetaLocked()
+	if err != nil {
+		return SystemDetail{}, err
+	}
+	sys.Config = NormalizeConfig(sys.Config)
+	return SystemDetail{System: sys, Files: s.readFilesLocked()}, nil
+}
+
+func (s *Store) Save(cfg ArchConfig, manualFiles *Files) (SystemDetail, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sys, err := s.readMetaLocked()
+	if err != nil {
+		return SystemDetail{}, err
+	}
+	sys.Config = NormalizeConfig(cfg)
+	sys.Dirty = true
+	sys.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+
+	files := RenderFiles(sys.Config)
+	if manualFiles != nil {
+		files = *manualFiles
+	}
+	if err := s.writeLocked(sys, files); err != nil {
+		return SystemDetail{}, err
+	}
+	return SystemDetail{System: sys, Files: files}, nil
+}
+
+func (s *Store) SetStatus(status, lastError string, built bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sys, err := s.readMetaLocked()
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, "workspace.json"), append(b, '\n'), 0o644)
+	sys.Status = status
+	sys.LastError = lastError
+	sys.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	if built {
+		sys.LastBuildAt = sys.UpdatedAt
+		sys.Dirty = false
+	}
+	b, err := json.MarshalIndent(sys, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(s.dir, "system.json"), append(b, '\n'), 0o644)
 }
 
-func readFiles(dir string) Files {
+func (s *Store) readMetaLocked() (System, error) {
+	b, err := os.ReadFile(filepath.Join(s.dir, "system.json"))
+	if err != nil {
+		return System{}, err
+	}
+	var sys System
+	if err := json.Unmarshal(b, &sys); err != nil {
+		return System{}, err
+	}
+	return sys, nil
+}
+
+func (s *Store) readFilesLocked() Files {
 	read := func(name string) string {
-		b, err := os.ReadFile(filepath.Join(dir, name))
+		b, err := os.ReadFile(filepath.Join(s.dir, name))
 		if err != nil {
 			return ""
 		}
@@ -389,15 +456,33 @@ func readFiles(dir string) Files {
 	}
 }
 
-func writeFiles(dir string, f Files) error {
-	if err := os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte(f.Dockerfile), 0o644); err != nil {
+func (s *Store) writeLocked(sys System, f Files) error {
+	b, err := json.MarshalIndent(sys, "", "  ")
+	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "compose.yaml"), []byte(f.Compose), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(s.dir, "system.json"), append(b, '\n'), 0o644); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(f.Env), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(s.dir, "Dockerfile"), []byte(f.Dockerfile), 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(s.dir, "compose.yaml"), []byte(f.Compose), 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(s.dir, ".env"), []byte(f.Env), 0o644); err != nil {
 		return err
 	}
 	return nil
+}
+
+func boolPtr(v bool) *bool { return &v }
+
+func contains(list []string, target string) bool {
+	for _, s := range list {
+		if s == target {
+			return true
+		}
+	}
+	return false
 }

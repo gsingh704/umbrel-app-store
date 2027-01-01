@@ -7,14 +7,16 @@ services:
       APP_PORT: 7690
 
   server:
-    image: ghcr.io/gsingh704/devdeck:0.1.0
+    image: ghcr.io/gsingh704/devdeck:0.2.0
     restart: on-failure
     init: true
+    user: "1000:1000"
     environment:
       PORT: "7690"
       DATA_DIR: /data
-      MOCK_DOCKER: "1"
-      SHARED_DEV_HOME: /home/coder
+      MOCK_DOCKER: "0"
+      HOME: /home/coder
+      TERM: xterm-256color
     volumes:
       - ${APP_DATA_DIR}/data:/data
       - ${UMBREL_ROOT}/home/Dev:/home/coder

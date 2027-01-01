@@ -4,12 +4,12 @@ environment:
   - name: MOCK_DOCKER
     services:
       - server
-    default: "1"
+    default: "0"
     options:
-      - "0"
+      - "1"
     note: >-
-      Keep set to 1 for safe Mock Docker mode (no host docker.sock required).
-      Switch to 0 only when /var/run/docker.sock is mounted.
+      Defaults to 0 (self-contained Arch Linux mode using real pacman/yay).
+      Set to 1 to force preview/mock mode.
 folderAccess:
   - id: dev-home
     name: Shared Dev Home
@@ -21,26 +21,25 @@ folderAccess:
         targetPath: /home/coder
         readOnly: false
 name: DevDeck
-tagline: Lightweight Dockerfile launcher, template store & visual editor
+tagline: Self-contained Arch Linux desktop launcher, pacman/AUR store & Dockerfile editor
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-devdeck/icon.svg
 category: developer
-version: "0.1.0"
+version: "0.2.0"
 port: 7690
 description: >-
-  DevDeck is a lightweight, self-hosted mini-Coder for Umbrel — a single
-  zero-dependency Go binary with an embedded dark web UI for managing
-  Dockerfile-based workspaces without Terraform, Postgres, or WireGuard overhead.
+  DevDeck is a single self-contained Arch Linux container (zero docker.sock,
+  zero sibling containers) with a clean Umbrel-style desktop launcher, live
+  pacman & AUR (yay) App Store, declarative Dockerfile editor, and built-in
+  per-app ttyd web terminals — all on one port.
 
 
-  - Launcher: create, start, stop, rebuild, and delete workspaces in one click
+  - Home: Umbrel-style grid of pinned desktop apps (Terminal, Neovim, Tmux, plus apps you install) — click any tile to launch live via ttyd in a new tab
 
-  - Template Store (yay-style): search recipes by distro or package (starts with arch-dev, ubuntu-dev, and android-tools)
+  - App Store: live search across official Arch repos (pacman) and AUR (yay)
 
-  - UI-First Editor: visual base-image & package-chip builder synced directly to raw Dockerfile, compose.yaml, and .env tabs
+  - Dockerfile: single declarative multi-stage Arch Linux Dockerfile with editable defaults and live preview
 
-  - Live SSE Build Logs & Dockerfile lint tips
-
-  - Safe Mock Docker mode by default, ready for Live Docker when mounted to docker.sock
+  - Self-contained sync: Rebuild runs real pacman/yay directly inside DevDeck with live log output & status badges
 developer: Gurjant Singh
 website: https://github.com/gsingh704/umbrel-app-store
 submitter: Gurjant Singh
@@ -49,9 +48,11 @@ repo: https://github.com/gsingh704/umbrel-app-store
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  Initial 0.1.0 release of DevDeck featuring the Launcher, yay-style Template
-  Store (arch-dev, ubuntu-dev, android-tools), Visual Builder <-> raw Dockerfile
-  editor, lint tips, and SSE build log streaming.
+  0.2.0: Rebuilt as a self-contained Arch Linux image (no docker.sock or
+  sibling containers). Adds Umbrel-style pinned Home desktop launcher, real
+  per-app ttyd reverse proxy, live pacman & AUR search, unslopped neutral UI
+  with official Lucide icons, snapshot-backed build logs, and done/building
+  status feedback.
 dependencies: []
 path: ""
 defaultUsername: ""

@@ -3,240 +3,354 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>DevDeck — Lightweight Dockerfile &amp; Workspace Launcher</title>
-  <link rel="stylesheet" href="/styles.css" />
+  <title>DevDeck</title>
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <aside class="sidebar">
-      <div class="brand">
-        <div class="brand-mark">D</div>
-        <div>
-          <div class="brand-name">DevDeck</div>
-          <div class="brand-sub">mini-coder for umbrel</div>
-        </div>
+  <div class="desktop">
+    <!-- Single OS-style Top Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <i data-lucide="container" class="brand-icon"></i>
+        <span class="brand-name">devdeck</span>
+        <span class="status-badge" id="sysStatusBadge">stopped</span>
       </div>
 
-      <nav class="nav">
-        <button class="nav-item active" data-view="launcher">
-          <span class="nav-icon">▸</span>
-          <span>Launcher</span>
-          <span class="nav-badge" id="navWorkspaceCount">0</span>
+      <nav class="topbar-nav" aria-label="Views">
+        <button class="nav-pill active" data-view="home">
+          <i data-lucide="layout-grid"></i>
+          <span>Home</span>
         </button>
-        <button class="nav-item" data-view="store">
-          <span class="nav-icon">◈</span>
-          <span>Template Store</span>
-          <span class="nav-badge" id="navTemplateCount">0</span>
+        <button class="nav-pill" data-view="store">
+          <i data-lucide="store"></i>
+          <span>App Store</span>
         </button>
-        <button class="nav-item" data-view="editor">
-          <span class="nav-icon">✎</span>
-          <span>Editor</span>
+        <button class="nav-pill" data-view="dockerfile">
+          <i data-lucide="file-code-2"></i>
+          <span>Dockerfile</span>
         </button>
       </nav>
 
-      <div class="sidebar-footer">
-        <div class="mode-pill" id="modePill">
-          <span class="dot"></span>
-          <span id="modeText">Connecting…</span>
-        </div>
-        <div class="sidebar-stats">
-          <span id="statRunning">0 running</span>
-          <span>•</span>
-          <span id="statTotal">0 workspaces</span>
-        </div>
+      <div class="topbar-right">
+        <span class="dirty-dot hidden" id="dirtyBadge" title="Dockerfile changed since last rebuild">
+          <span>unsaved build</span>
+        </span>
+        <button class="icon-btn" id="btnPower" title="Start / Stop container">
+          <i data-lucide="play"></i>
+        </button>
+        <button class="btn btn-primary btn-sm" id="btnTopRebuild">
+          <i data-lucide="hammer"></i>
+          <span>Rebuild</span>
+        </button>
       </div>
-    </aside>
+    </header>
 
-    <main class="main">
-      <!-- Launcher View -->
-      <section class="view active" id="view-launcher">
-        <header class="view-header">
-          <div>
-            <h1>Launcher</h1>
-            <p class="subtitle">Start, stop, edit, and rebuild your Dockerfile workspaces.</p>
+    <main class="stage">
+      <!-- HOME: Umbrel-style Arch App Grid -->
+      <section class="view active" id="view-home">
+        <div class="home-wrap">
+          <div class="home-meta">
+            <h1 id="homeTitle">Arch Dev</h1>
+            <div class="home-specs" id="homeSpecs"></div>
           </div>
-          <div class="header-actions">
-            <button class="btn btn-ghost" id="btnRefreshWorkspaces">Refresh</button>
-            <button class="btn btn-primary" id="btnQuickArch">+ New Arch Dev</button>
-          </div>
-        </header>
 
-        <div class="grid" id="workspacesGrid"></div>
+          <div class="app-grid" id="appGrid"></div>
+
+          <div class="home-foot-bar">
+            <div class="engine-note" id="engineNote">
+              <span class="dot"></span>
+              <span id="engineText">mock docker</span>
+            </div>
+            <div class="foot-actions">
+              <button class="link-btn" id="btnHomeOpenLogs">
+                <i data-lucide="terminal"></i>
+                <span>Build logs</span>
+              </button>
+              <button class="link-btn" id="btnHomeEditDockerfile">
+                <i data-lucide="file-code-2"></i>
+                <span>Edit Dockerfile</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </section>
 
-      <!-- Template Store View -->
+      <!-- APP STORE: Live pacman + AUR (yay) -->
       <section class="view" id="view-store">
-        <header class="view-header">
-          <div>
-            <h1>Template Store</h1>
-            <p class="subtitle">yay-style Dockerfile recipes — search by distro or package, then fork into a workspace.</p>
+        <div class="store-wrap">
+          <div class="store-head">
+            <h1>App Store</h1>
+            <p class="sub">Search Arch official repositories (pacman) and AUR (yay). Installed apps are baked into DevDeck's Dockerfile.</p>
           </div>
-        </header>
 
-        <div class="store-controls">
-          <input type="search" id="storeSearch" class="input search-input" placeholder="Search templates or packages (e.g. arch, neovim, adb, tmux)…" />
-          <div class="filter-pills" id="storeFilters">
-            <button class="pill active" data-filter="all">All</button>
-            <button class="pill" data-filter="arch">arch</button>
-            <button class="pill" data-filter="ubuntu">ubuntu</button>
-            <button class="pill" data-filter="debian">debian</button>
-            <button class="pill" data-filter="mobile">mobile</button>
+          <div class="toolbar">
+            <div class="search-box">
+              <i data-lucide="search"></i>
+              <input type="search" id="pkgSearchInput" class="input mono" placeholder="Search apps &amp; packages (neovim, lazygit, fzf, docker, yay-bin)" />
+            </div>
+            <div class="seg-group" id="pkgSourceFilters" role="tablist">
+              <button class="seg active" data-source="all">all</button>
+              <button class="seg" data-source="pacman">pacman</button>
+              <button class="seg" data-source="aur">aur</button>
+            </div>
+          </div>
+
+          <div class="status-line" id="pkgStatusLine">Type at least 2 characters to search official Arch repos and AUR.</div>
+
+          <div class="panel">
+            <div class="pkg-list" id="pkgResults"></div>
           </div>
         </div>
-
-        <div class="grid" id="templatesGrid"></div>
       </section>
 
-      <!-- Editor View -->
-      <section class="view" id="view-editor">
-        <header class="view-header editor-header">
-          <div class="editor-title-row">
-            <h1>Editor</h1>
-            <select id="editorWorkspaceSelect" class="input select-compact"></select>
-            <span class="status-chip" id="editorStatusChip"></span>
+      <!-- DOCKERFILE: Single System Settings + Live Preview -->
+      <section class="view" id="view-dockerfile">
+        <div class="df-head">
+          <div>
+            <h1>Dockerfile</h1>
+            <p class="sub">Single declarative build definition for DevDeck itself. Every change updates the preview live.</p>
           </div>
-          <div class="header-actions">
-            <button class="btn btn-ghost" id="btnCopyDockerfile">Copy Dockerfile</button>
-            <button class="btn btn-ghost" id="btnToggleLogs">Logs</button>
-            <button class="btn btn-secondary" id="btnSaveWorkspace">Save</button>
-            <button class="btn btn-primary" id="btnSaveAndRebuild">Save &amp; Rebuild</button>
+          <div class="head-actions">
+            <button class="btn btn-ghost btn-sm" id="btnResetDefaults">Reset defaults</button>
+            <button class="btn btn-secondary btn-sm" id="btnSaveSystem">
+              <i data-lucide="save"></i>
+              <span>Save</span>
+            </button>
+            <button class="btn btn-primary btn-sm" id="btnSaveAndRebuild">
+              <i data-lucide="hammer"></i>
+              <span>Save &amp; rebuild</span>
+            </button>
           </div>
-        </header>
-
-        <div id="editorEmpty" class="empty-card hidden">
-          <h2>No workspace selected</h2>
-          <p>Launch an <strong>Arch Linux Dev</strong> workspace first to edit its Dockerfile and Compose stack.</p>
-          <button class="btn btn-primary" id="btnEditorLaunchArch">Create arch-dev workspace</button>
         </div>
 
-        <div id="editorWorkspacePanel">
-          <div class="editor-tabs">
-            <button class="tab active" data-tab="visual">Visual Builder</button>
-            <button class="tab" data-tab="dockerfile">Dockerfile</button>
-            <button class="tab" data-tab="compose">compose.yaml</button>
-            <button class="tab" data-tab="env">.env</button>
-          </div>
+        <div class="split">
+          <!-- Left: Editable defaults -->
+          <div class="settings-col">
+            <div class="panel pad">
+              <div class="panel-head">
+                <h2>Installed packages</h2>
+                <button class="link-btn" id="btnGoStore">
+                  <i data-lucide="store"></i>
+                  <span>Browse App Store</span>
+                </button>
+              </div>
+              <div class="pkg-group">
+                <span class="group-label">pacman</span>
+                <div class="chips" id="edPacChips"></div>
+                <div class="inline-add">
+                  <input type="text" id="edPacInput" class="input mono" placeholder="Add pacman pkg (e.g. zsh, fzf)" />
+                  <button class="btn btn-secondary btn-sm" id="btnEdAddPac"><i data-lucide="plus"></i></button>
+                </div>
+              </div>
+              <div class="pkg-group">
+                <span class="group-label">aur <span class="muted">(auto-bootstraps yay-bin)</span></span>
+                <div class="chips" id="edAurChips"></div>
+                <div class="inline-add">
+                  <input type="text" id="edAurInput" class="input mono" placeholder="Add AUR pkg (e.g. lazygit-git)" />
+                  <button class="btn btn-secondary btn-sm" id="btnEdAddAur"><i data-lucide="plus"></i></button>
+                </div>
+              </div>
+            </div>
 
-          <!-- Visual Builder -->
-          <div class="tab-panel active" id="tab-visual">
-            <div class="visual-grid">
-              <div class="panel-card">
-                <h3>Base &amp; Runtime</h3>
+            <div class="panel pad">
+              <h2>Image &amp; desktop</h2>
+              <div class="row-2">
                 <label class="field">
-                  <span>Base Image</span>
-                  <select id="visBaseImage" class="input">
-                    <option value="archlinux:latest">archlinux:latest (Arch Rolling)</option>
-                    <option value="ubuntu:24.04">ubuntu:24.04 (Ubuntu LTS)</option>
-                    <option value="debian:trixie-slim">debian:trixie-slim (Debian Slim)</option>
+                  <span>Base image</span>
+                  <input type="text" id="cfgBaseImage" class="input mono" />
+                </label>
+                <label class="field">
+                  <span>Single port</span>
+                  <input type="number" id="cfgPort" class="input mono" min="1" max="65535" />
+                </label>
+              </div>
+              <div class="row-2">
+                <label class="field">
+                  <span>System name</span>
+                  <input type="text" id="cfgName" class="input" />
+                </label>
+                <label class="field">
+                  <span>Workdir</span>
+                  <input type="text" id="cfgWorkdir" class="input mono" />
+                </label>
+              </div>
+              <label class="check-row">
+                <input type="checkbox" id="cfgSharedHome" />
+                <span>Mount shared <code>/Home/Dev</code> into container home</span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="cfgCleanCache" />
+                <span>Clean cache (<code>pacman -Scc</code> / <code>yay -Scc</code>)</span>
+              </label>
+            </div>
+
+            <div class="panel pad">
+              <h2>User &amp; shell</h2>
+              <div class="row-3">
+                <label class="field">
+                  <span>Username</span>
+                  <input type="text" id="cfgUsername" class="input mono" />
+                </label>
+                <label class="field">
+                  <span>UID</span>
+                  <input type="number" id="cfgUID" class="input mono" min="1" />
+                </label>
+                <label class="field">
+                  <span>GID</span>
+                  <input type="number" id="cfgGID" class="input mono" min="1" />
+                </label>
+              </div>
+              <div class="row-2">
+                <label class="field">
+                  <span>Shell</span>
+                  <select id="cfgShell" class="input mono">
+                    <option value="/bin/bash">/bin/bash</option>
+                    <option value="/bin/zsh">/bin/zsh</option>
+                    <option value="/usr/bin/fish">/usr/bin/fish</option>
                   </select>
                 </label>
-                <div class="field-row">
-                  <label class="field">
-                    <span>Exposed Port</span>
-                    <input type="number" id="visPort" class="input" min="1" max="65535" />
-                  </label>
-                  <label class="field">
-                    <span>Default Shell / App</span>
-                    <select id="visShell" class="input">
-                      <option value="ttyd">Web Terminal (ttyd)</option>
-                      <option value="bash">Plain /bin/bash</option>
-                    </select>
-                  </label>
-                </div>
-                <label class="toggle-row">
-                  <input type="checkbox" id="visSharedHome" />
-                  <span>Mount shared <strong>/Home/Dev</strong> to <code>/home/coder</code></span>
+                <label class="field">
+                  <span>Timezone</span>
+                  <input type="text" id="cfgTimezone" class="input mono" />
                 </label>
               </div>
+              <label class="field">
+                <span>Locale</span>
+                <input type="text" id="cfgLocale" class="input mono" />
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="cfgSudo" />
+                <span>Passwordless <code>sudo</code></span>
+              </label>
+            </div>
 
-              <div class="panel-card">
-                <div class="panel-card-head">
-                  <h3>Packages</h3>
-                  <span class="hint-tag" id="visPkgManager">pacman</span>
+            <div class="panel pad">
+              <h2>Web terminal (ttyd)</h2>
+              <label class="check-row">
+                <input type="checkbox" id="cfgEnableTtyd" />
+                <span>Expose web terminal on single port</span>
+              </label>
+              <label class="field">
+                <span>Window title</span>
+                <input type="text" id="cfgTtydTitle" class="input" />
+              </label>
+            </div>
+
+            <div class="panel pad">
+              <div class="panel-head">
+                <h2>Environment variables</h2>
+                <button class="link-btn" id="btnAddEnv"><i data-lucide="plus"></i><span>Add</span></button>
+              </div>
+              <div id="envList" class="env-list"></div>
+            </div>
+
+            <div class="panel pad">
+              <h2>Custom RUN commands</h2>
+              <textarea id="cfgCustomRun" class="mini-code" rows="3" spellcheck="false" placeholder="e.g. curl -fsSL https://mise.run | sh"></textarea>
+            </div>
+          </div>
+
+          <!-- Right: Live preview -->
+          <div class="preview-col">
+            <div class="panel">
+              <div class="preview-bar">
+                <div class="preview-tabs">
+                  <button class="ptab active" data-file="dockerfile">Dockerfile</button>
+                  <button class="ptab" data-file="compose">compose.yaml</button>
+                  <button class="ptab" data-file="env">.env</button>
                 </div>
-                <div class="pkg-add-row">
-                  <input type="text" id="visPkgInput" class="input" placeholder="Add package (e.g. htop, fzf, go, nodejs)…" />
-                  <button class="btn btn-secondary" id="btnAddPkg">Add</button>
-                </div>
-                <div class="chip-list" id="visPkgList"></div>
-                <div class="quick-packs">
-                  <span class="muted">Quick add:</span>
-                  <button class="mini-chip" data-pkg="htop">+ htop</button>
-                  <button class="mini-chip" data-pkg="fzf">+ fzf</button>
-                  <button class="mini-chip" data-pkg="nodejs">+ nodejs</button>
-                  <button class="mini-chip" data-pkg="python">+ python</button>
-                  <button class="mini-chip" data-pkg="go">+ go</button>
-                  <button class="mini-chip" data-pkg="github-cli">+ github-cli</button>
+                <div class="preview-actions">
+                  <label class="manual-toggle">
+                    <input type="checkbox" id="chkManualEdit" />
+                    <span>manual edit</span>
+                  </label>
+                  <button class="icon-btn" id="btnCopyActiveFile" title="Copy file">
+                    <i data-lucide="copy"></i>
+                  </button>
                 </div>
               </div>
+              <textarea id="previewDockerfile" class="preview-code" spellcheck="false" readonly></textarea>
+              <textarea id="previewCompose" class="preview-code hidden" spellcheck="false" readonly></textarea>
+              <textarea id="previewEnv" class="preview-code hidden" spellcheck="false" readonly></textarea>
             </div>
-
-            <div class="visual-actions">
-              <button class="btn btn-primary" id="btnApplyVisual">Generate Dockerfile from Visual Builder</button>
-              <span class="muted">Updates the <code>Dockerfile</code> tab directly so you can review before rebuilding.</span>
-            </div>
-          </div>
-
-          <!-- Raw Editors -->
-          <div class="tab-panel" id="tab-dockerfile">
-            <textarea id="codeDockerfile" class="code-editor" spellcheck="false"></textarea>
-          </div>
-          <div class="tab-panel" id="tab-compose">
-            <textarea id="codeCompose" class="code-editor" spellcheck="false"></textarea>
-          </div>
-          <div class="tab-panel" id="tab-env">
-            <textarea id="codeEnv" class="code-editor" spellcheck="false"></textarea>
-          </div>
-
-          <div class="lint-bar" id="lintBar"></div>
-
-          <div class="log-drawer" id="logDrawer">
-            <div class="log-header">
-              <span>Live Build &amp; Container Logs</span>
-              <div class="log-actions">
-                <button class="btn-link" id="btnClearLogs">Clear view</button>
-                <button class="btn-link" id="btnCloseLogs">Hide</button>
-              </div>
-            </div>
-            <pre class="log-body" id="logBody">Waiting for logs…</pre>
+            <div class="lint-list" id="lintBar"></div>
           </div>
         </div>
       </section>
     </main>
   </div>
 
-  <!-- Create Workspace Modal -->
-  <div class="modal-backdrop hidden" id="createModal">
+  <!-- App Detail Modal (clicking a Home tile) -->
+  <div class="backdrop hidden" id="appModal" role="dialog" aria-modal="true">
     <div class="modal">
-      <div class="modal-header">
-        <h2 id="modalTitle">Create Workspace</h2>
-        <button class="btn-link" id="btnCloseModal">✕</button>
+      <div class="modal-head">
+        <div class="modal-title-row">
+          <div class="tile-icon sm" id="appModalIcon"></div>
+          <div>
+            <h2 id="appModalName"></h2>
+            <span class="repo-tag" id="appModalSource">pacman</span>
+          </div>
+        </div>
+        <button class="icon-btn" id="btnCloseAppModal" aria-label="Close"><i data-lucide="x"></i></button>
       </div>
-      <p class="subtitle" id="modalSubtitle"></p>
-      <label class="field">
-        <span>Workspace Name</span>
-        <input type="text" id="modalName" class="input" placeholder="e.g. my-arch-box" />
+      <div class="field">
+        <span>Launch mode</span>
+        <select id="appModalMode" class="input">
+          <option value="terminal">Terminal app (runs inside shared Arch container)</option>
+          <option value="web">Web app (opens its own port in a new tab)</option>
+        </select>
+      </div>
+      <div class="row-2">
+        <label class="field">
+          <span>Command</span>
+          <input type="text" id="appModalCmdInput" class="input mono" placeholder="nvim" />
+        </label>
+        <label class="field" id="appModalPortWrap">
+          <span>Port</span>
+          <input type="number" id="appModalPort" class="input mono" placeholder="7701" min="1" max="65535" />
+        </label>
+      </div>
+      <label class="check-row">
+        <input type="checkbox" id="appModalPinned" />
+        <span>Pin to <strong>Home</strong> desktop</span>
       </label>
-      <label class="field">
-        <span>Host Port <span class="muted">(optional — auto-assigned if blank)</span></span>
-        <input type="number" id="modalPort" class="input" placeholder="7701" min="1" max="65535" />
-      </label>
-      <label class="toggle-row">
-        <input type="checkbox" id="modalSharedHome" checked />
-        <span>Mount shared <strong>/Home/Dev</strong> (dotfiles, <code>agy</code>, SSH keys follow you)</span>
-      </label>
-      <label class="toggle-row">
-        <input type="checkbox" id="modalBuildNow" checked />
-        <span>Build &amp; start immediately after creating</span>
-      </label>
-      <div class="modal-footer">
-        <button class="btn btn-ghost" id="btnCancelModal">Cancel</button>
-        <button class="btn btn-primary" id="btnConfirmCreate">Create Workspace</button>
+      <div class="modal-foot">
+        <button class="btn btn-danger btn-sm" id="btnRemoveApp">
+          <i data-lucide="trash-2"></i>
+          <span>Remove</span>
+        </button>
+        <div style="display:flex;gap:8px">
+          <a class="btn btn-secondary btn-sm" id="btnOpenAppNewTab" target="_blank" rel="noopener">
+            <i data-lucide="external-link"></i>
+            <span>Open</span>
+          </a>
+          <button class="btn btn-primary btn-sm" id="btnSaveAppMeta">
+            <i data-lucide="save"></i>
+            <span>Save</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
 
-  <div class="toast hidden" id="toast"></div>
-  <script src="/app.js"></script>
+  <!-- Build Logs Modal / Drawer -->
+  <div class="log-sheet hidden" id="logSheet">
+    <div class="log-head">
+      <div class="log-title">
+        <i data-lucide="terminal"></i>
+        <span>Build &amp; system logs</span>
+        <span class="status-badge hidden" id="logStatusBadge"></span>
+      </div>
+      <div class="log-actions">
+        <button class="link-btn" id="btnClearLogs">Clear</button>
+        <button class="icon-btn" id="btnCloseLogs" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+    </div>
+    <pre class="log-body" id="logBody">No build output yet.</pre>
+  </div>
+
+  <div class="toast hidden" id="toast" role="status"></div>
+  <script src="vendor/lucide.min.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

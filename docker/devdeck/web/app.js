@@ -1,18 +1,70 @@
 const state = {
-  view: "launcher",
+  view: "home",
   health: null,
-  templates: [],
-  workspaces: [],
-  filter: "all",
-  activeWorkspaceId: null,
-  activeWorkspace: null,
-  visPackages: [],
-  modalTemplateId: null,
+  system: null,
+  draftConfig: null,
+  manualEdit: false,
+  activePreviewFile: "dockerfile",
+  pkgSource: "all",
+  pkgResults: [],
+  selectedApp: null,
   logSource: null,
   pollTimer: null,
 };
 
+// Map common Arch packages to authentic Lucide icon names
+const APP_ICONS = {
+  neovim: "file-pen-line",
+  vim: "file-pen-line",
+  nano: "file-text",
+  tmux: "columns-2",
+  git: "git-branch",
+  lazygit: "git-graph",
+  "lazygit-git": "git-graph",
+  "github-cli": "git-pull-request",
+  ttyd: "terminal",
+  openssh: "shield",
+  curl: "globe",
+  wget: "download",
+  ripgrep: "search",
+  fd: "folder-search",
+  fzf: "list-filter",
+  jq: "braces",
+  unzip: "archive",
+  zip: "archive",
+  "base-devel": "wrench",
+  htop: "activity",
+  btop: "activity",
+  docker: "container",
+  python: "code-2",
+  nodejs: "hexagon",
+  go: "cpu",
+  rust: "cog",
+  zsh: "square-terminal",
+  fish: "square-terminal",
+  "yay-bin": "package-plus",
+  yay: "package-plus",
+  adb: "smartphone",
+  fastboot: "smartphone",
+};
+
+const APP_CMDS = {
+  neovim: "nvim",
+  ripgrep: "rg",
+  "github-cli": "gh",
+  openssh: "ssh",
+  "base-devel": "gcc --version",
+  "lazygit-git": "lazygit",
+  "yay-bin": "yay",
+};
+
 const $ = (id) => document.getElementById(id);
+
+function renderIcons() {
+  if (window.lucide && typeof window.lucide.createIcons === "function") {
+    window.lucide.createIcons();
+  }
+}
 
 function escapeHtml(s = "") {
   return String(s).replace(/[&<>"']/g, (c) => ({
@@ -20,7 +72,7 @@ function escapeHtml(s = "") {
   }[c]));
 }
 
-function toast(msg, ms = 2600) {
+function toast(msg, ms = 2300) {
   const el = $("toast");
   el.textContent = msg;
   el.classList.remove("hidden");
@@ -29,7 +81,8 @@ function toast(msg, ms = 2600) {
 }
 
 async function api(path, opts = {}) {
-  const res = await fetch(path, {
+  const url = path.startsWith("/") ? path.slice(1) : path;
+  const res = await fetch(url, {
     headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
     ...opts,
   });
@@ -40,478 +93,593 @@ async function api(path, opts = {}) {
 
 function setView(view) {
   state.view = view;
-  document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
+  document.querySelectorAll(".nav-pill").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
-  if (view === "editor") {
-    renderEditorWorkspaceSelect();
-    if (!state.activeWorkspaceId && state.workspaces.length) {
-      openWorkspaceInEditor(state.workspaces[0].id);
-    } else if (!state.workspaces.length) {
-      $("editorEmpty").classList.remove("hidden");
-      $("editorWorkspacePanel").classList.add("hidden");
-    }
+  if (view === "store") {
+    if (!$("pkgResults").innerHTML.trim()) renderPkgEmpty();
+    $("pkgSearchInput").focus();
+  } else if (view === "dockerfile") {
+    runLint();
   }
 }
 
-async function refreshAll() {
-  const [health, templates, workspaces] = await Promise.all([
+async function loadSystem(resetDraft = true) {
+  const [health, sys] = await Promise.all([
     api("/api/health"),
-    api(`/api/templates?q=${encodeURIComponent($("storeSearch").value || "")}&category=${encodeURIComponent(state.filter)}`),
-    api("/api/workspaces"),
+    api("/api/system"),
   ]);
   state.health = health;
-  state.templates = templates;
-  state.workspaces = workspaces;
+  state.system = sys;
+  if (resetDraft || !state.draftConfig) {
+    state.draftConfig = structuredClone(sys.config);
+    populateForm();
+    $("previewDockerfile").value = sys.files.dockerfile || "";
+    $("previewCompose").value = sys.files.compose || "";
+    $("previewEnv").value = sys.files.env || "";
+  }
+  renderChrome();
+  renderHome();
+  renderPkgResults();
+  renderIcons();
+}
 
-  const pill = $("modePill");
-  pill.classList.toggle("live", !health.mockMode);
-  $("modeText").textContent = health.mockMode ? "Mock Docker" : "Live Docker";
-  $("navWorkspaceCount").textContent = health.workspaceCount;
-  $("navTemplateCount").textContent = health.templateCount;
-  $("statRunning").textContent = `${health.runningCount} running`;
-  $("statTotal").textContent = `${health.workspaceCount} workspace${health.workspaceCount === 1 ? "" : "s"}`;
+function renderChrome() {
+  const sys = state.system;
+  const h = state.health;
+  if (!sys) return;
 
-  renderWorkspaces();
-  renderTemplates();
-  renderEditorWorkspaceSelect();
+  const badge = $("sysStatusBadge");
+  badge.textContent = sys.status;
+  badge.className = `status-badge status-${sys.status}`;
 
-  if (state.activeWorkspaceId) {
-    const latest = workspaces.find((w) => w.id === state.activeWorkspaceId);
-    if (latest) {
-      setStatusChip($("editorStatusChip"), latest.status);
+  $("dirtyBadge").classList.toggle("hidden", !sys.dirty);
+
+  const powerBtn = $("btnPower");
+  powerBtn.innerHTML = `<i data-lucide="${sys.status === "running" ? "square" : "play"}"></i>`;
+  powerBtn.title = sys.status === "running" ? "Stop container" : "Start container";
+
+  const note = $("engineNote");
+  note.classList.toggle("live", h && !h.mockMode);
+  $("engineText").textContent = h && !h.mockMode ? "arch self-contained" : "preview mode";
+
+  const rebuildBtn = $("btnTopRebuild");
+  if (sys.status === "building") {
+    rebuildBtn.disabled = true;
+    rebuildBtn.classList.remove("btn-done");
+    rebuildBtn.innerHTML = `<i data-lucide="loader-2" class="spin"></i><span>Building…</span>`;
+  } else if (state._justFinished) {
+    rebuildBtn.disabled = false;
+    rebuildBtn.classList.add("btn-done");
+    rebuildBtn.innerHTML = `<i data-lucide="check"></i><span>Done</span>`;
+  } else {
+    rebuildBtn.disabled = false;
+    rebuildBtn.classList.remove("btn-done");
+    rebuildBtn.innerHTML = `<i data-lucide="hammer"></i><span>Rebuild</span>`;
+  }
+
+  const logBadge = $("logStatusBadge");
+  if (logBadge) {
+    if (sys.status === "building") {
+      logBadge.textContent = "building…";
+      logBadge.className = "status-badge status-building";
+    } else if (sys.status === "error") {
+      logBadge.textContent = "failed";
+      logBadge.className = "status-badge status-error";
+    } else if (sys.lastBuildAt) {
+      const t = new Date(sys.lastBuildAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      logBadge.textContent = `done · ${t}`;
+      logBadge.className = "status-badge status-running";
+    } else {
+      logBadge.classList.add("hidden");
     }
   }
+  renderIcons();
 }
 
-function setStatusChip(el, status) {
-  el.textContent = status || "stopped";
-  el.className = `status-chip status-${status || "stopped"}`;
+const PLUMBING_PKGS = new Set([
+  "base-devel", "git", "curl", "wget", "ripgrep", "fd", "jq", "unzip", "zip", "openssh", "ca-certificates",
+]);
+
+const DEFAULT_LABELS = {
+  ttyd: "Terminal",
+  neovim: "Neovim",
+  tmux: "Tmux",
+  "antigravity-cli": "Antigravity CLI",
+  antigravity: "Antigravity",
+};
+
+function isPinned(name, meta) {
+  if (meta && typeof meta.pinned === "boolean") return meta.pinned;
+  return !PLUMBING_PKGS.has(name);
 }
 
-function renderWorkspaces() {
-  const grid = $("workspacesGrid");
-  if (!state.workspaces.length) {
-    grid.innerHTML = `
-      <div class="empty-card">
-        <h2>No workspaces yet</h2>
-        <p>Launch your first <strong>Arch Linux Dev</strong> container — edit its Dockerfile visually and rebuild in one click.</p>
-        <button class="btn btn-primary" onclick="openCreateModal('arch-dev')">Launch arch-dev</button>
+function appLabel(name, meta) {
+  return (meta && meta.label) || DEFAULT_LABELS[name] || name;
+}
+
+function renderHome() {
+  const c = state.draftConfig || state.system?.config;
+  if (!c) return;
+  $("homeTitle").textContent = c.name || "Arch Dev";
+
+  const pac = c.pacmanPackages || [];
+  const aur = c.aurPackages || [];
+  const all = [
+    ...pac.map((name) => ({ name, source: "pacman" })),
+    ...aur.map((name) => ({ name, source: "aur" })),
+  ];
+  const pinned = all.filter((a) => isPinned(a.name, c.appMeta && c.appMeta[a.name]));
+  const hiddenCount = all.length - pinned.length;
+
+  const lastSync = state.system?.lastBuildAt
+    ? `<span class="spec-chip">synced ${new Date(state.system.lastBuildAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>`
+    : "";
+  $("homeSpecs").innerHTML = [
+    `<span class="spec-chip">${escapeHtml(c.baseImage)}</span>`,
+    `<span class="spec-chip">:${c.port}</span>`,
+    `<span class="spec-chip">${escapeHtml(c.username)} (${c.uid}:${c.gid})</span>`,
+    `<span class="spec-chip">${c.sharedHome ? "/Home/Dev shared" : "isolated home"}</span>`,
+    `<span class="spec-chip">${pinned.length} apps · ${hiddenCount} system pkgs</span>`,
+    lastSync,
+  ].filter(Boolean).join("");
+
+  $("appGrid").innerHTML = pinned.map((app) => {
+    const icon = APP_ICONS[app.name] || "package";
+    const meta = (c.appMeta && c.appMeta[app.name]) || {};
+    const label = appLabel(app.name, meta);
+    const portBadge = meta.mode === "web" && meta.port ? `<span class="tile-port">:${meta.port}</span>` : "";
+    const href = `apps/${encodeURIComponent(app.name)}`;
+    return `
+      <div class="app-tile-wrap">
+        <a class="app-tile ${app.source === "aur" ? "aur" : ""}" href="${href}" target="_blank" rel="noopener" title="Open ${escapeHtml(label)} in new tab">
+          <div class="tile-icon"><i data-lucide="${icon}"></i></div>
+          <span class="tile-label">${escapeHtml(label)}</span>
+          ${portBadge}
+        </a>
+        <button class="tile-gear" type="button" title="Configure ${escapeHtml(label)}" onclick="openAppModal('${escapeHtml(app.name)}','${app.source}')">
+          <i data-lucide="settings-2"></i>
+        </button>
       </div>`;
-    return;
-  }
-
-  grid.innerHTML = state.workspaces.map((ws) => {
-    const isRunning = ws.status === "running";
-    const distroClass = `tag-${escapeHtml(ws.distro || "arch")}`;
-    return `
-      <article class="card">
-        <div class="card-top">
-          <div>
-            <h3 class="card-title">${escapeHtml(ws.name)}</h3>
-            <div class="card-meta" style="margin-top:6px">
-              <span class="tag ${distroClass}">${escapeHtml(ws.distro)}</span>
-              <span class="tag">:${ws.port}</span>
-              <span class="tag">${ws.sharedHome ? "/Home/Dev shared" : "isolated home"}</span>
-            </div>
-          </div>
-          <span class="status-chip status-${escapeHtml(ws.status)}">${escapeHtml(ws.status)}</span>
-        </div>
-        <div class="card-meta">
-          <span>template: <code>${escapeHtml(ws.templateId)}</code></span>
-        </div>
-        <div class="card-actions">
-          ${isRunning
-            ? `<button class="btn btn-ghost btn-sm" onclick="wsAction('${ws.id}','stop')">Stop</button>`
-            : `<button class="btn btn-primary btn-sm" onclick="wsAction('${ws.id}','start')">Start</button>`}
-          <button class="btn btn-secondary btn-sm" onclick="openWorkspaceInEditor('${ws.id}')">Edit</button>
-          <button class="btn btn-ghost btn-sm" onclick="wsAction('${ws.id}','rebuild')">Rebuild</button>
-          <button class="btn btn-danger btn-sm" onclick="deleteWorkspace('${ws.id}','${escapeHtml(ws.name)}')">Delete</button>
-        </div>
-      </article>`;
-  }).join("");
+  }).join("") + `
+    <div class="app-tile-wrap">
+      <button class="app-tile add" type="button" onclick="setView('store')">
+        <div class="tile-icon"><i data-lucide="plus"></i></div>
+        <span class="tile-label">App Store</span>
+      </button>
+    </div>`;
+  renderIcons();
 }
 
-function renderTemplates() {
-  const grid = $("templatesGrid");
-  if (!state.templates.length) {
-    grid.innerHTML = `<div class="empty-card"><h2>No matching templates</h2><p>Try clearing your search or switching distro filters.</p></div>`;
-    return;
-  }
-  grid.innerHTML = state.templates.map((t) => {
-    const pkgs = (t.packages || []).slice(0, 7).map((p) => `<span class="tag">${escapeHtml(p)}</span>`).join("");
-    const extra = (t.packages || []).length > 7 ? `<span class="tag">+${t.packages.length - 7} more</span>` : "";
-    const distroClass = `tag-${escapeHtml(t.distro || "arch")}`;
-    return `
-      <article class="card ${t.featured ? "card-featured" : ""}">
-        <div class="card-top">
-          <div>
-            <h3 class="card-title">${escapeHtml(t.name)}</h3>
-            <p class="card-desc">${escapeHtml(t.tagline)}</p>
-          </div>
-          <span class="tag ${distroClass}">${escapeHtml(t.distro)}</span>
-        </div>
-        <div class="card-meta">
-          <span>base: <code>${escapeHtml(t.baseImage)}</code></span>
-          <span>•</span>
-          <span>port ${t.defaultPort}</span>
-        </div>
-        <div class="card-meta">${pkgs}${extra}</div>
-        <div class="card-actions">
-          <button class="btn btn-primary btn-sm" onclick="openCreateModal('${t.id}')">Create Workspace</button>
-        </div>
-      </article>`;
-  }).join("");
+function openAppModal(name, source) {
+  state.selectedApp = { name, source };
+  const icon = APP_ICONS[name] || "package";
+  const existing = (state.draftConfig.appMeta && state.draftConfig.appMeta[name]) || {};
+  const mode = existing.mode || (name === "ttyd" ? "web" : "terminal");
+  const cmd = existing.cmd || APP_CMDS[name] || name;
+  const port = existing.port || state.draftConfig.port || 7701;
+
+  $("appModalIcon").innerHTML = `<i data-lucide="${icon}"></i>`;
+  $("appModalName").textContent = appLabel(name, existing);
+  const tag = $("appModalSource");
+  tag.textContent = source;
+  tag.className = `repo-tag ${source === "aur" ? "aur" : ""}`;
+  $("appModalMode").value = mode;
+  $("appModalCmdInput").value = cmd;
+  $("appModalPort").value = existing.port || (mode === "web" ? port : "");
+  $("appModalPinned").checked = isPinned(name, existing);
+  $("appModalPortWrap").classList.toggle("hidden", mode !== "web");
+  $("btnOpenAppNewTab").href = `apps/${encodeURIComponent(name)}`;
+  $("appModal").classList.remove("hidden");
+  renderIcons();
 }
 
-function renderEditorWorkspaceSelect() {
-  const sel = $("editorWorkspaceSelect");
-  if (!state.workspaces.length) {
-    sel.innerHTML = `<option value="">No workspaces</option>`;
-    return;
-  }
-  sel.innerHTML = state.workspaces.map((w) =>
-    `<option value="${escapeHtml(w.id)}" ${w.id === state.activeWorkspaceId ? "selected" : ""}>${escapeHtml(w.name)} (${escapeHtml(w.distro)})</option>`
-  ).join("");
+function closeAppModal() {
+  $("appModal").classList.add("hidden");
+  state.selectedApp = null;
 }
 
-async function openCreateModal(templateId) {
-  const tpl = state.templates.find((t) => t.id === templateId) || (await api(`/api/templates/${templateId}`));
-  state.modalTemplateId = templateId;
-  $("modalTitle").textContent = `New ${tpl.name}`;
-  $("modalSubtitle").textContent = `Forks ${tpl.baseImage} Dockerfile + compose.yaml into a new editable workspace.`;
-  $("modalName").value = `${templateId}-${state.workspaces.length + 1}`;
-  $("modalPort").value = "";
-  $("modalPort").placeholder = String(tpl.defaultPort || 7701);
-  $("modalSharedHome").checked = true;
-  $("modalBuildNow").checked = true;
-  $("createModal").classList.remove("hidden");
-  $("modalName").focus();
+// Form <-> Live Preview
+function populateForm() {
+  const c = state.draftConfig;
+  if (!c) return;
+  $("cfgName").value = c.name || "Arch Dev";
+  $("cfgBaseImage").value = c.baseImage || "archlinux:latest";
+  $("cfgPort").value = c.port || 7701;
+  $("cfgWorkdir").value = c.workdir || "/home/coder";
+  $("cfgSharedHome").checked = !!c.sharedHome;
+  $("cfgCleanCache").checked = c.cleanCache !== false;
+  $("cfgUsername").value = c.username || "coder";
+  $("cfgUID").value = c.uid || 1000;
+  $("cfgGID").value = c.gid || 1000;
+  $("cfgShell").value = c.shell || "/bin/bash";
+  $("cfgTimezone").value = c.timezone || "UTC";
+  $("cfgLocale").value = c.locale || "C.UTF-8";
+  $("cfgSudo").checked = c.passwordlessSudo !== false;
+  $("cfgEnableTtyd").checked = c.enableTtyd !== false;
+  $("cfgTtydTitle").value = c.ttydTitle || "DevDeck";
+  $("cfgCustomRun").value = c.customRun || "";
+  renderConfigPackages();
+  renderEnvRows();
 }
 
-function closeCreateModal() {
-  $("createModal").classList.add("hidden");
+function readForm() {
+  const c = state.draftConfig;
+  if (!c) return;
+  c.name = $("cfgName").value.trim() || "Arch Dev";
+  c.baseImage = $("cfgBaseImage").value.trim() || "archlinux:latest";
+  c.port = parseInt($("cfgPort").value, 10) || 7701;
+  c.workdir = $("cfgWorkdir").value.trim() || "/home/coder";
+  c.sharedHome = $("cfgSharedHome").checked;
+  c.cleanCache = $("cfgCleanCache").checked;
+  c.username = $("cfgUsername").value.trim() || "coder";
+  c.uid = parseInt($("cfgUID").value, 10) || 1000;
+  c.gid = parseInt($("cfgGID").value, 10) || 1000;
+  c.shell = $("cfgShell").value;
+  c.timezone = $("cfgTimezone").value.trim() || "UTC";
+  c.locale = $("cfgLocale").value.trim() || "C.UTF-8";
+  c.passwordlessSudo = $("cfgSudo").checked;
+  c.enableTtyd = $("cfgEnableTtyd").checked;
+  c.ttydTitle = $("cfgTtydTitle").value;
+  c.customRun = $("cfgCustomRun").value;
 }
 
-async function confirmCreateWorkspace() {
-  const name = $("modalName").value.trim() || `${state.modalTemplateId}-box`;
-  const portVal = parseInt($("modalPort").value, 10);
-  const sharedHome = $("modalSharedHome").checked;
-  const buildNow = $("modalBuildNow").checked;
-
-  try {
-    const detail = await api("/api/workspaces", {
-      method: "POST",
-      body: JSON.stringify({
-        name,
-        templateId: state.modalTemplateId,
-        port: Number.isFinite(portVal) ? portVal : 0,
-        sharedHome,
-      }),
-    });
-    closeCreateModal();
-    toast(`Created workspace "${detail.name}"`);
-    await refreshAll();
-    await openWorkspaceInEditor(detail.id);
-    if (buildNow) {
-      await wsAction(detail.id, "rebuild");
-    }
-  } catch (err) {
-    toast(`Error: ${err.message}`);
-  }
+function renderConfigPackages() {
+  const c = state.draftConfig;
+  if (!c) return;
+  const pac = c.pacmanPackages || [];
+  const aur = c.aurPackages || [];
+  $("edPacChips").innerHTML = pac.length
+    ? pac.map((p, i) => `<span class="chip">${escapeHtml(p)}<button type="button" onclick="removeCfgPkg('pacman',${i})" aria-label="Remove"><i data-lucide="x"></i></button></span>`).join("")
+    : `<span class="muted">none</span>`;
+  $("edAurChips").innerHTML = aur.length
+    ? aur.map((p, i) => `<span class="chip aur">${escapeHtml(p)}<button type="button" onclick="removeCfgPkg('aur',${i})" aria-label="Remove"><i data-lucide="x"></i></button></span>`).join("")
+    : `<span class="muted">none</span>`;
+  renderIcons();
 }
 
-async function openWorkspaceInEditor(id) {
-  const detail = await api(`/api/workspaces/${id}`);
-  state.activeWorkspaceId = detail.id;
-  state.activeWorkspace = detail;
-
-  $("editorEmpty").classList.add("hidden");
-  $("editorWorkspacePanel").classList.remove("hidden");
-  $("codeDockerfile").value = detail.files.dockerfile || "";
-  $("codeCompose").value = detail.files.compose || "";
-  $("codeEnv").value = detail.files.env || "";
-  setStatusChip($("editorStatusChip"), detail.status);
-
-  parseDockerfileIntoVisual(detail.files.dockerfile || "", detail);
-  setView("editor");
-  connectLogs(detail.id);
-  runLint();
-}
-
-function parseDockerfileIntoVisual(df, ws) {
-  const fromMatch = df.match(/^FROM\s+(\S+)/im);
-  const base = fromMatch ? fromMatch[1] : "archlinux:latest";
-  const baseSel = $("visBaseImage");
-  if (![...baseSel.options].some((o) => o.value === base)) {
-    baseSel.add(new Option(base, base));
-  }
-  baseSel.value = base;
-  $("visPort").value = ws.port || 7701;
-  $("visSharedHome").checked = !!ws.sharedHome;
-  $("visShell").value = df.includes("ttyd") ? "ttyd" : "bash";
-
-  const isArch = base.toLowerCase().includes("arch");
-  $("visPkgManager").textContent = isArch ? "pacman" : "apt";
-
-  const pkgs = [];
-  if (isArch) {
-    const m = df.match(/pacman\s+-S\s+(?:--noconfirm\s+|--needed\s+)+([\s\S]*?)&&/);
-    if (m) {
-      m[1].replace(/\\/g, " ").split(/\s+/).filter(Boolean).forEach((p) => {
-        if (!p.startsWith("-")) pkgs.push(p);
-      });
-    }
-  } else {
-    const m = df.match(/apt-get\s+install\s+(?:-y\s+|--no-install-recommends\s+)+([\s\S]*?)&&/);
-    if (m) {
-      m[1].replace(/\\/g, " ").split(/\s+/).filter(Boolean).forEach((p) => {
-        if (!p.startsWith("-")) pkgs.push(p);
-      });
-    }
-  }
-  state.visPackages = pkgs.length ? [...new Set(pkgs)] : (isArch ? ["base-devel", "git", "curl", "tmux", "ttyd"] : ["git", "curl", "tmux"]);
-  renderVisPackages();
-}
-
-function renderVisPackages() {
-  $("visPkgList").innerHTML = state.visPackages.map((p, i) =>
-    `<span class="pkg-chip">${escapeHtml(p)} <button type="button" onclick="removeVisPkg(${i})">×</button></span>`
-  ).join("");
-}
-
-function addVisPkg(pkg) {
-  const clean = pkg.trim();
-  if (!clean || state.visPackages.includes(clean)) return;
-  state.visPackages.push(clean);
-  renderVisPackages();
-}
-
-function removeVisPkg(i) {
-  state.visPackages.splice(i, 1);
-  renderVisPackages();
-}
-
-function generateDockerfileFromVisual() {
-  const base = $("visBaseImage").value;
-  const port = parseInt($("visPort").value, 10) || 7701;
-  const shell = $("visShell").value;
-  const isArch = base.toLowerCase().includes("arch");
-  const pkgs = state.visPackages.length ? state.visPackages : ["git", "curl", "tmux"];
-  const formattedPkgs = pkgs.map((p) => `      ${p}`).join(" \\\n");
-
-  const cmd = shell === "ttyd"
-    ? `CMD ["ttyd", "-W", "-p", "${port}", "-t", "titleFixed=DevDeck", "-t", "fontSize=15", "/bin/bash"]`
-    : `CMD ["/bin/bash"]`;
-
-  let df = "";
-  if (isArch) {
-    df = `FROM ${base}
-
-ENV HOME=/home/coder \\
-    TERM=xterm-256color \\
-    LANG=C.UTF-8
-
-RUN pacman -Syu --noconfirm && \\
-    pacman -S --noconfirm --needed \\
-${formattedPkgs} && \\
-    pacman -Scc --noconfirm && \\
-    groupadd -g 1000 coder && \\
-    useradd -m -u 1000 -g 1000 -s /bin/bash coder && \\
-    echo "coder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/coder
-
-USER 1000:1000
-WORKDIR /home/coder
-
-EXPOSE ${port}
-
-${cmd}
-`;
-  } else {
-    df = `FROM ${base}
-
-ENV DEBIAN_FRONTEND=noninteractive \\
-    HOME=/home/coder \\
-    TERM=xterm-256color \\
-    LANG=C.UTF-8
-
-RUN apt-get update && apt-get install -y --no-install-recommends \\
-${formattedPkgs} && \\
-    rm -rf /var/lib/apt/lists/* && \\
-    (groupadd -g 1000 coder 2>/dev/null || true) && \\
-    (useradd -m -u 1000 -g 1000 -s /bin/bash coder 2>/dev/null || true)
-
-USER 1000:1000
-WORKDIR /home/coder
-
-EXPOSE ${port}
-
-${cmd}
-`;
-  }
-
-  $("codeDockerfile").value = df;
-  $("visPkgManager").textContent = isArch ? "pacman" : "apt";
-  runLint();
-  switchEditorTab("dockerfile");
-  toast("Generated Dockerfile from Visual Builder");
-}
-
-function switchEditorTab(tab) {
-  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tab));
-  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tab}`));
-}
-
-async function saveActiveWorkspace() {
-  if (!state.activeWorkspaceId) return null;
-  const payload = {
-    port: parseInt($("visPort").value, 10) || state.activeWorkspace.port,
-    sharedHome: $("visSharedHome").checked,
-    files: {
-      dockerfile: $("codeDockerfile").value,
-      compose: $("codeCompose").value,
-      env: $("codeEnv").value,
-    },
-  };
-  const updated = await api(`/api/workspaces/${state.activeWorkspaceId}`, {
-    method: "PUT",
-    body: JSON.stringify(payload),
+function addCfgPkg(source, raw) {
+  const list = source === "aur" ? state.draftConfig.aurPackages : state.draftConfig.pacmanPackages;
+  raw.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean).forEach((p) => {
+    if (!list.includes(p)) list.push(p);
   });
-  state.activeWorkspace = updated;
-  toast("Saved Dockerfile, compose.yaml & .env");
+  renderConfigPackages();
+  renderHome();
+  schedulePreview();
+}
+
+async function removeCfgPkg(source, idx, autoSave = false) {
+  const list = source === "aur" ? state.draftConfig.aurPackages : state.draftConfig.pacmanPackages;
+  const [removed] = list.splice(idx, 1);
+  renderConfigPackages();
+  renderHome();
+  renderPkgResults();
+  schedulePreview();
+  if (autoSave) {
+    await saveSystem();
+    toast(`Removed ${removed} — rebuild to apply`);
+  }
+}
+
+async function togglePkg(source, name) {
+  const list = source === "aur" ? state.draftConfig.aurPackages : state.draftConfig.pacmanPackages;
+  const idx = list.indexOf(name);
+  if (idx >= 0) {
+    list.splice(idx, 1);
+    toast(`Removed ${name} — click Rebuild to apply`);
+  } else {
+    list.push(name);
+    toast(`Added ${name} (${source}) — click Rebuild to apply`);
+  }
+  renderConfigPackages();
+  renderHome();
+  renderPkgResults();
+  await saveSystem(true);
+}
+
+function renderEnvRows() {
+  const list = state.draftConfig?.envVars || [];
+  $("envList").innerHTML = list.map((ev, i) => `
+    <div class="env-row">
+      <input class="input mono" placeholder="KEY" value="${escapeHtml(ev.key)}" oninput="updateEnv(${i},'key',this.value)" />
+      <input class="input mono" placeholder="value" value="${escapeHtml(ev.value)}" oninput="updateEnv(${i},'value',this.value)" />
+      <button class="icon-btn danger" title="Remove" onclick="removeEnv(${i})"><i data-lucide="x"></i></button>
+    </div>`).join("");
+  renderIcons();
+}
+
+function updateEnv(i, k, v) { state.draftConfig.envVars[i][k] = v; schedulePreview(); }
+function removeEnv(i) { state.draftConfig.envVars.splice(i, 1); renderEnvRows(); schedulePreview(); }
+
+function schedulePreview() {
+  if (state.manualEdit) return;
+  clearTimeout(schedulePreview._t);
+  schedulePreview._t = setTimeout(updateLivePreview, 120);
+}
+
+async function updateLivePreview() {
+  if (state.manualEdit || !state.draftConfig) return;
+  try {
+    const files = await api("/api/render", { method: "POST", body: JSON.stringify(state.draftConfig) });
+    $("previewDockerfile").value = files.dockerfile;
+    $("previewCompose").value = files.compose;
+    $("previewEnv").value = files.env;
+    runLint();
+  } catch { /* ignore */ }
+}
+
+function switchPreviewFile(file) {
+  state.activePreviewFile = file;
+  document.querySelectorAll(".ptab").forEach((t) => t.classList.toggle("active", t.dataset.file === file));
+  $("previewDockerfile").classList.toggle("hidden", file !== "dockerfile");
+  $("previewCompose").classList.toggle("hidden", file !== "compose");
+  $("previewEnv").classList.toggle("hidden", file !== "env");
+}
+
+async function saveSystem(silent = false) {
+  readForm();
+  const payload = { config: state.draftConfig };
+  if (state.manualEdit) {
+    payload.files = {
+      dockerfile: $("previewDockerfile").value,
+      compose: $("previewCompose").value,
+      env: $("previewEnv").value,
+    };
+  }
+  const updated = await api("/api/system", { method: "PUT", body: JSON.stringify(payload) });
+  state.system = updated;
+  $("previewDockerfile").value = updated.files.dockerfile;
+  $("previewCompose").value = updated.files.compose;
+  $("previewEnv").value = updated.files.env;
+  renderChrome();
+  renderHome();
   runLint();
-  await refreshAll();
+  if (!silent) toast("Saved Dockerfile");
   return updated;
 }
 
-async function wsAction(id, action) {
+async function rebuildSystem() {
+  const body = $("logBody");
+  $("logSheet").classList.remove("hidden");
+  body.textContent = "Starting rebuild…\n";
   try {
-    await api(`/api/workspaces/${id}/${action}`, { method: "POST" });
-    if (action === "rebuild") {
-      toast("Build started — streaming logs");
-      if (state.activeWorkspaceId === id) {
-        $("logDrawer").classList.remove("hidden");
-        connectLogs(id);
-      }
-    } else {
-      toast(`Workspace ${action === "start" ? "started" : "stopped"}`);
-    }
-    await refreshAll();
+    await saveSystem(true);
+    const sys = await api("/api/system/rebuild", { method: "POST" });
+    state.system = sys;
+    renderChrome();
+    toast("Rebuilding DevDeck");
+    connectLogs();
   } catch (err) {
-    toast(`Error: ${err.message}`);
+    body.textContent += `ERROR: ${err.message}\n`;
+    toast(`Rebuild failed: ${err.message}`);
   }
 }
 
-async function deleteWorkspace(id, name) {
-  if (!confirm(`Delete workspace "${name}"? This removes its Dockerfile and compose files.`)) return;
-  try {
-    await api(`/api/workspaces/${id}`, { method: "DELETE" });
-    if (state.activeWorkspaceId === id) {
-      state.activeWorkspaceId = null;
-      state.activeWorkspace = null;
-      disconnectLogs();
-    }
-    toast(`Deleted "${name}"`);
-    await refreshAll();
-  } catch (err) {
-    toast(`Error: ${err.message}`);
+async function togglePower() {
+  const act = state.system?.status === "running" ? "stop" : "start";
+  const sys = await api(`/api/system/${act}`, { method: "POST" });
+  state.system = sys;
+  renderChrome();
+  toast(act === "start" ? "Started" : "Stopped");
+}
+
+// App Store search (real Arch repos + AUR)
+function renderPkgEmpty() {
+  $("pkgResults").innerHTML = `<div class="empty-cell">Try searching: <code>neovim</code>, <code>lazygit</code>, <code>fzf</code>, <code>go</code>, <code>python</code>, <code>btop</code>, <code>yay-bin</code></div>`;
+}
+
+async function searchPackages() {
+  const q = $("pkgSearchInput").value.trim();
+  if (q.length < 2) {
+    state.pkgResults = [];
+    $("pkgStatusLine").textContent = "Type at least 2 characters to search official Arch repos and AUR.";
+    renderPkgEmpty();
+    return;
   }
+  $("pkgStatusLine").textContent = `Searching ${state.pkgSource} for "${q}"…`;
+  try {
+    const data = await api(`/api/packages/search?q=${encodeURIComponent(q)}&source=${encodeURIComponent(state.pkgSource)}`);
+    state.pkgResults = data.results || [];
+    const errNote = (data.errors || []).length ? ` (${data.errors.join("; ")})` : "";
+    $("pkgStatusLine").textContent = `${state.pkgResults.length} results for "${q}"${errNote}`;
+    renderPkgResults();
+  } catch (err) {
+    $("pkgStatusLine").textContent = `Search failed: ${err.message}`;
+  }
+}
+
+function renderPkgResults() {
+  const el = $("pkgResults");
+  if (!state.pkgResults.length) return;
+  const pacSet = new Set(state.draftConfig?.pacmanPackages || []);
+  const aurSet = new Set(state.draftConfig?.aurPackages || []);
+  el.innerHTML = state.pkgResults.map((p) => {
+    const installed = p.source === "aur" ? aurSet.has(p.name) : pacSet.has(p.name);
+    const votes = p.source === "aur" ? `<span class="pkg-votes">★ ${p.votes}</span>` : "";
+    return `
+      <div class="pkg-row">
+        <div>
+          <div class="pkg-row-head">
+            <span class="pkg-name">${escapeHtml(p.name)}</span>
+            <span class="repo-tag ${p.source === "aur" ? "aur" : ""}">${escapeHtml(p.repo)}</span>
+            <span class="pkg-ver">${escapeHtml(p.version)}</span>
+            ${votes}
+          </div>
+          <p class="pkg-desc">${escapeHtml(p.description || "No description")}</p>
+        </div>
+        <button class="btn ${installed ? "btn-added" : "btn-secondary"} btn-sm" onclick="togglePkg('${p.source}','${escapeHtml(p.name)}')">
+          <i data-lucide="${installed ? "check" : "download"}"></i>
+          <span>${installed ? "Installed" : "Install"}</span>
+        </button>
+      </div>`;
+  }).join("");
+  renderIcons();
 }
 
 async function runLint() {
   try {
     const tips = await api("/api/lint", {
       method: "POST",
-      body: JSON.stringify({ dockerfile: $("codeDockerfile").value }),
+      body: JSON.stringify({ dockerfile: $("previewDockerfile").value }),
     });
     $("lintBar").innerHTML = tips.map((t) =>
-      `<div class="lint-tip ${t.level}">${escapeHtml(t.message)}</div>`
+      `<div class="lint-item ${t.level}"><i data-lucide="${t.level === "warn" ? "alert-triangle" : "info"}"></i><span>${escapeHtml(t.message)}</span></div>`
     ).join("");
+    renderIcons();
   } catch { /* ignore */ }
 }
 
-function connectLogs(id) {
-  disconnectLogs();
-  const body = $("logBody");
-  body.textContent = "";
-  const es = new EventSource(`/api/workspaces/${id}/logs`);
-  state.logSource = es;
-  es.onmessage = (ev) => {
-    body.textContent += ev.data + "\n";
-    body.scrollTop = body.scrollHeight;
-  };
-}
-
-function disconnectLogs() {
+function connectLogs() {
   if (state.logSource) {
     state.logSource.close();
     state.logSource = null;
   }
+  clearInterval(connectLogs._poll);
+  const body = $("logBody");
+
+  const renderLines = (lines) => {
+    if (!lines || !lines.length) return;
+    body.textContent = lines.join("\n") + "\n";
+    body.scrollTop = body.scrollHeight;
+  };
+
+  // Snapshot polling works reliably even behind buffering reverse proxies (like code-server)
+  const pollSnapshot = async () => {
+    try {
+      const snap = await api("/api/system/logs/snapshot");
+      renderLines(snap.lines);
+      const wasBuilding = state.system?.status === "building";
+      if (state.system && (state.system.status !== snap.status || state.system.dirty !== snap.dirty)) {
+        state.system.status = snap.status;
+        state.system.dirty = snap.dirty;
+        if (wasBuilding && snap.status === "running") {
+          state.system.lastBuildAt = new Date().toISOString();
+          state._justFinished = true;
+          clearTimeout(state._doneTimer);
+          state._doneTimer = setTimeout(() => { state._justFinished = false; renderChrome(); }, 2800);
+          toast(state.health?.mockMode ? "Preview sync complete" : "Arch sync complete");
+          renderHome();
+        } else if (wasBuilding && snap.status === "error") {
+          toast("Rebuild failed — check logs");
+        }
+        renderChrome();
+      }
+      if (snap.status !== "building" && (snap.lines || []).length > 0) {
+        clearInterval(connectLogs._poll);
+      }
+    } catch { /* fallback to SSE below */ }
+  };
+  pollSnapshot();
+  connectLogs._poll = setInterval(pollSnapshot, 350);
+
+  try {
+    const es = new EventSource("api/system/logs");
+    state.logSource = es;
+    es.onmessage = (ev) => {
+      if (body.textContent === "Starting rebuild…\n" || body.textContent === "No build output yet.") {
+        body.textContent = "";
+      }
+      body.textContent += ev.data + "\n";
+      body.scrollTop = body.scrollHeight;
+    };
+    es.onerror = () => { es.close(); };
+  } catch { /* snapshot polling handles it */ }
 }
 
-// Wire events
-document.querySelectorAll(".nav-item").forEach((b) =>
-  b.addEventListener("click", () => setView(b.dataset.view))
-);
-document.querySelectorAll(".tab").forEach((t) =>
-  t.addEventListener("click", () => switchEditorTab(t.dataset.tab))
-);
-document.querySelectorAll("#storeFilters .pill").forEach((p) =>
-  p.addEventListener("click", () => {
-    state.filter = p.dataset.filter;
-    document.querySelectorAll("#storeFilters .pill").forEach((x) => x.classList.toggle("active", x === p));
-    refreshAll();
+// Events
+document.querySelectorAll(".nav-pill").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+document.querySelectorAll(".ptab").forEach((t) => t.addEventListener("click", () => switchPreviewFile(t.dataset.file)));
+document.querySelectorAll("#pkgSourceFilters .seg").forEach((b) =>
+  b.addEventListener("click", () => {
+    state.pkgSource = b.dataset.source;
+    document.querySelectorAll("#pkgSourceFilters .seg").forEach((x) => x.classList.toggle("active", x === b));
+    searchPackages();
   })
 );
-$("storeSearch").addEventListener("input", () => {
-  clearTimeout($("storeSearch")._t);
-  $("storeSearch")._t = setTimeout(refreshAll, 150);
+$("pkgSearchInput").addEventListener("input", () => {
+  clearTimeout($("pkgSearchInput")._t);
+  $("pkgSearchInput")._t = setTimeout(searchPackages, 260);
 });
-$("btnRefreshWorkspaces").addEventListener("click", refreshAll);
-$("btnQuickArch").addEventListener("click", () => openCreateModal("arch-dev"));
-$("btnEditorLaunchArch").addEventListener("click", () => openCreateModal("arch-dev"));
-$("btnCloseModal").addEventListener("click", closeCreateModal);
-$("btnCancelModal").addEventListener("click", closeCreateModal);
-$("btnConfirmCreate").addEventListener("click", confirmCreateWorkspace);
-$("editorWorkspaceSelect").addEventListener("change", (e) => {
-  if (e.target.value) openWorkspaceInEditor(e.target.value);
-});
-$("btnAddPkg").addEventListener("click", () => {
-  addVisPkg($("visPkgInput").value);
-  $("visPkgInput").value = "";
-});
-$("visPkgInput").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") {
-    e.preventDefault();
-    addVisPkg($("visPkgInput").value);
-    $("visPkgInput").value = "";
-  }
-});
-document.querySelectorAll(".mini-chip").forEach((c) =>
-  c.addEventListener("click", () => addVisPkg(c.dataset.pkg))
-);
-$("visBaseImage").addEventListener("change", () => {
-  $("visPkgManager").textContent = $("visBaseImage").value.includes("arch") ? "pacman" : "apt";
-});
-$("btnApplyVisual").addEventListener("click", generateDockerfileFromVisual);
-$("btnSaveWorkspace").addEventListener("click", saveActiveWorkspace);
-$("btnSaveAndRebuild").addEventListener("click", async () => {
-  const updated = await saveActiveWorkspace();
-  if (updated) await wsAction(updated.id, "rebuild");
-});
-$("btnCopyDockerfile").addEventListener("click", async () => {
-  await navigator.clipboard.writeText($("codeDockerfile").value);
-  toast("Dockerfile copied to clipboard");
-});
-$("btnToggleLogs").addEventListener("click", () => $("logDrawer").classList.toggle("hidden"));
-$("btnCloseLogs").addEventListener("click", () => $("logDrawer").classList.add("hidden"));
+$("btnTopRebuild").addEventListener("click", rebuildSystem);
+$("btnSaveAndRebuild").addEventListener("click", rebuildSystem);
+$("btnSaveSystem").addEventListener("click", () => saveSystem(false));
+$("btnPower").addEventListener("click", togglePower);
+$("btnHomeOpenLogs").addEventListener("click", () => { $("logSheet").classList.remove("hidden"); connectLogs(); });
+$("btnHomeEditDockerfile").addEventListener("click", () => setView("dockerfile"));
+$("btnGoStore").addEventListener("click", () => setView("store"));
+$("btnCloseLogs").addEventListener("click", () => $("logSheet").classList.add("hidden"));
 $("btnClearLogs").addEventListener("click", () => { $("logBody").textContent = ""; });
-$("codeDockerfile").addEventListener("input", () => {
-  clearTimeout($("codeDockerfile")._t);
-  $("codeDockerfile")._t = setTimeout(runLint, 300);
+$("btnCloseAppModal").addEventListener("click", closeAppModal);
+$("appModalMode").addEventListener("change", (e) => {
+  const isWeb = e.target.value === "web";
+  $("appModalPortWrap").classList.toggle("hidden", !isWeb);
+  if (isWeb && !$("appModalPort").value) $("appModalPort").value = state.draftConfig.port || 7701;
+});
+$("btnSaveAppMeta").addEventListener("click", async () => {
+  if (!state.selectedApp) return;
+  const { name } = state.selectedApp;
+  if (!state.draftConfig.appMeta) state.draftConfig.appMeta = {};
+  const mode = $("appModalMode").value;
+  const cmd = $("appModalCmdInput").value.trim() || name;
+  const port = mode === "web" ? (parseInt($("appModalPort").value, 10) || state.draftConfig.port || 7701) : 0;
+  const pinned = $("appModalPinned").checked;
+  const existing = state.draftConfig.appMeta[name] || {};
+  state.draftConfig.appMeta[name] = { ...existing, mode, cmd, port, pinned };
+  closeAppModal();
+  await saveSystem(true);
+  toast(mode === "web" ? `Configured ${name} on port :${port}` : `Saved ${name} launch command`);
+});
+$("btnRemoveApp").addEventListener("click", async () => {
+  if (!state.selectedApp) return;
+  const { name, source } = state.selectedApp;
+  const list = source === "aur" ? state.draftConfig.aurPackages : state.draftConfig.pacmanPackages;
+  const idx = list.indexOf(name);
+  closeAppModal();
+  if (idx >= 0) await removeCfgPkg(source, idx, true);
+});
+$("btnEdAddPac").addEventListener("click", () => { addCfgPkg("pacman", $("edPacInput").value); $("edPacInput").value = ""; });
+$("edPacInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); addCfgPkg("pacman", $("edPacInput").value); $("edPacInput").value = ""; }
+});
+$("btnEdAddAur").addEventListener("click", () => { addCfgPkg("aur", $("edAurInput").value); $("edAurInput").value = ""; });
+$("edAurInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); addCfgPkg("aur", $("edAurInput").value); $("edAurInput").value = ""; }
+});
+$("btnAddEnv").addEventListener("click", () => { state.draftConfig.envVars.push({ key: "", value: "" }); renderEnvRows(); });
+$("btnResetDefaults").addEventListener("click", async () => {
+  const def = await api("/api/defaults");
+  def.pacmanPackages = state.draftConfig.pacmanPackages;
+  def.aurPackages = state.draftConfig.aurPackages;
+  state.draftConfig = def;
+  populateForm();
+  schedulePreview();
+  toast("Reset settings to defaults (kept packages)");
+});
+[
+  "cfgName", "cfgBaseImage", "cfgPort", "cfgWorkdir", "cfgSharedHome", "cfgCleanCache",
+  "cfgUsername", "cfgUID", "cfgGID", "cfgShell", "cfgTimezone", "cfgLocale",
+  "cfgSudo", "cfgEnableTtyd", "cfgTtydTitle", "cfgCustomRun",
+].forEach((id) => {
+  const el = $(id);
+  const evt = el.type === "checkbox" || el.tagName === "SELECT" ? "change" : "input";
+  el.addEventListener(evt, () => { readForm(); renderHome(); schedulePreview(); });
+});
+$("chkManualEdit").addEventListener("change", (e) => {
+  state.manualEdit = e.target.checked;
+  ["previewDockerfile", "previewCompose", "previewEnv"].forEach((id) => { $(id).readOnly = !state.manualEdit; });
+  if (!state.manualEdit) updateLivePreview();
+});
+$("btnCopyActiveFile").addEventListener("click", async () => {
+  const map = { dockerfile: "previewDockerfile", compose: "previewCompose", env: "previewEnv" };
+  await navigator.clipboard.writeText($(map[state.activePreviewFile]).value);
+  toast(`Copied ${state.activePreviewFile}`);
+});
+$("previewDockerfile").addEventListener("input", () => {
+  clearTimeout($("previewDockerfile")._t);
+  $("previewDockerfile")._t = setTimeout(runLint, 300);
 });
 
-// Init + lightweight status polling for async mock/real builds
-refreshAll().catch((err) => toast(`Failed to connect: ${err.message}`));
+renderIcons();
+loadSystem(true).catch((err) => toast(`Connection error: ${err.message}`));
 state.pollTimer = setInterval(() => {
-  if (state.workspaces.some((w) => w.status === "building")) refreshAll();
-}, 1200);
+  if (state.system?.status === "building") loadSystem(false);
+}, 1000);
