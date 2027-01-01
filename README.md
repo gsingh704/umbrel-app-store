@@ -18,7 +18,8 @@ Personal Community App Store for [umbrelOS](https://umbrel.com) (`id: gsingh`).
 
 | App | ID | Port | Description |
 | --- | --- | --- | --- |
-| **agy CLI** | `gsingh-agy-cli` | `7681` | Lightweight `ttyd` web terminal that installs the official Antigravity CLI (`agy`) on first launch into persistent app data. |
+| **agy CLI** | `gsingh-agy-cli` | `7681` | Launches Google Antigravity CLI (`agy`) directly with automatic Remote Control (`umbrel-agy`). |
+| **Android Tools** | `gsingh-android-tools` | `7682` | `adb`, `fastboot`, OpenJDK 21, and Android SDK `cmdline-tools` under `/home/coder/android`. |
 
 ## Container Images
 

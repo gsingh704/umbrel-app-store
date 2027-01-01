@@ -1,0 +1,43 @@
+manifestVersion: 1
+id: gsingh-android-tools
+name: Android Tools
+tagline: adb, fastboot, JDK 21, and Android SDK CLI tools in your browser
+icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-android-tools/icon.svg
+category: developer
+version: "1.0.0"
+port: 7682
+description: >-
+  Full Android CLI build and debugging environment right from your Umbrel
+  dashboard.
+
+
+  Includes adb, fastboot, OpenJDK 21, and Android SDK command-line tools
+  (sdkmanager, avdmanager) pre-configured with ANDROID_HOME=/home/coder/android.
+  On first launch, the official Android command-line tools archive is
+  downloaded into your persistent app data folder so your SDK packages, keys,
+  and projects survive restarts and updates.
+
+
+  - Wireless ADB and fastboot ready out of the box (adb connect <ip>:5555)
+
+  - OpenJDK 21 (java, javac) pre-installed with JAVA_HOME configured
+
+  - Android SDK cmdline-tools installed to /home/coder/android/cmdline-tools/latest
+
+  - Pre-installed basics: git, curl, jq, nano, tmux, unzip, zip, openssh-client
+
+  - Persistent workspace at /home/coder/workspace and SDK at /home/coder/android
+developer: Gurjant Singh
+website: https://github.com/gsingh704/umbrel-app-store
+submitter: Gurjant Singh
+submission: https://github.com/gsingh704/umbrel-app-store
+repo: https://github.com/gsingh704/umbrel-app-store
+support: https://github.com/gsingh704/umbrel-app-store/issues
+gallery: []
+releaseNotes: >-
+  Initial release: Android CLI environment with adb, fastboot, OpenJDK 21, and
+  first-run Android SDK cmdline-tools setup under /home/coder/android.
+dependencies: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""

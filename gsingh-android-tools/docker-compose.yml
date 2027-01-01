@@ -1,0 +1,22 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: gsingh-android-tools_server_1
+      APP_PORT: 7682
+
+  server:
+    image: ghcr.io/gsingh704/android-tools:1.0.0
+    restart: on-failure
+    init: true
+    user: "1000:1000"
+    environment:
+      HOME: /home/coder
+      TERM: xterm-256color
+      ANDROID_HOME: /home/coder/android
+      ANDROID_SDK_ROOT: /home/coder/android
+      JAVA_HOME: /usr/lib/jvm/java-21-openjdk-amd64
+      PATH: /home/coder/android/cmdline-tools/latest/bin:/home/coder/android/platform-tools:/home/coder/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    volumes:
+      - ${APP_DATA_DIR}/data:/home/coder
