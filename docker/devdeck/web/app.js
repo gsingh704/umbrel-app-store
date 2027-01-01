@@ -5,6 +5,9 @@ const state = {
   draftConfig: null,
   manualEdit: false,
   activePreviewFile: "dockerfile",
+  storeMode: "curated",
+  curatedCategory: "All",
+  curatedKind: "all",
   pkgSource: "all",
   pkgResults: [],
   selectedApp: null,
@@ -96,8 +99,10 @@ function setView(view) {
   document.querySelectorAll(".nav-pill").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
   if (view === "store") {
+    renderCuratedCategories();
+    renderCuratedGrid();
     if (!$("pkgResults").innerHTML.trim()) renderPkgEmpty();
-    $("pkgSearchInput").focus();
+    if (state.storeMode === "all") $("pkgSearchInput").focus();
   } else if (view === "dockerfile") {
     runLint();
   }
@@ -119,6 +124,7 @@ async function loadSystem(resetDraft = true) {
   }
   renderChrome();
   renderHome();
+  renderCuratedGrid();
   renderPkgResults();
   renderIcons();
 }
@@ -223,11 +229,13 @@ function renderHome() {
     lastSync,
   ].filter(Boolean).join("");
 
+  const catalogMap = new Map((window.DEVDECK_CATALOG || []).map((x) => [x.name, x]));
   $("appGrid").innerHTML = pinned.map((app) => {
-    const icon = APP_ICONS[app.name] || "package";
+    const cat = catalogMap.get(app.name);
+    const icon = APP_ICONS[app.name] || (cat && cat.icon) || "package";
     const meta = (c.appMeta && c.appMeta[app.name]) || {};
-    const label = appLabel(app.name, meta);
-    const isGUI = meta.mode === "gui" || (!meta.mode && app.name === "antigravity");
+    const label = appLabel(app.name, meta.label ? meta : (cat ? { label: cat.label } : {}));
+    const isGUI = meta.mode === "gui" || (!meta.mode && (app.name === "antigravity" || (cat && cat.mode === "gui")));
     const badge = meta.mode === "web" && meta.port
       ? `<span class="tile-port">:${meta.port}</span>`
       : (isGUI ? `<span class="tile-port" style="color:var(--aur)">gui</span>` : "");
@@ -363,7 +371,7 @@ async function removeCfgPkg(source, idx, autoSave = false) {
   }
 }
 
-async function togglePkg(source, name) {
+async function togglePkg(source, name, presetMeta = null) {
   const list = source === "aur" ? state.draftConfig.aurPackages : state.draftConfig.pacmanPackages;
   const idx = list.indexOf(name);
   if (idx >= 0) {
@@ -371,12 +379,110 @@ async function togglePkg(source, name) {
     toast(`Removed ${name} — click Rebuild to apply`);
   } else {
     list.push(name);
+    if (presetMeta) {
+      if (!state.draftConfig.appMeta) state.draftConfig.appMeta = {};
+      state.draftConfig.appMeta[name] = {
+        label: presetMeta.label || name,
+        mode: presetMeta.mode || "terminal",
+        cmd: presetMeta.cmd || name,
+        port: presetMeta.port || 0,
+        pinned: true,
+      };
+    }
     toast(`Added ${name} (${source}) — click Rebuild to apply`);
   }
   renderConfigPackages();
   renderHome();
+  renderCuratedGrid();
   renderPkgResults();
   await saveSystem(true);
+}
+
+// Curated Marketplace (verified Dec 2026)
+function setStoreMode(mode) {
+  state.storeMode = mode;
+  document.querySelectorAll("#storeModeSwitch .seg").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+  $("curatedSection").classList.toggle("hidden", mode !== "curated");
+  $("searchAllSection").classList.toggle("hidden", mode !== "all");
+  if (mode === "all") {
+    $("pkgSearchInput").focus();
+  } else {
+    renderCuratedCategories();
+    renderCuratedGrid();
+  }
+}
+
+function renderCuratedCategories() {
+  const items = window.DEVDECK_CATALOG || [];
+  const cats = ["All", ...new Set(items.map((x) => x.category))];
+  $("curatedCategories").innerHTML = cats.map((cat) =>
+    `<button class="cat-pill ${state.curatedCategory === cat ? "active" : ""}" onclick="pickCuratedCategory('${escapeHtml(cat)}')">${escapeHtml(cat)}</button>`
+  ).join("");
+}
+
+function pickCuratedCategory(cat) {
+  state.curatedCategory = cat;
+  renderCuratedCategories();
+  renderCuratedGrid();
+}
+
+function installCurated(name) {
+  const item = (window.DEVDECK_CATALOG || []).find((x) => x.name === name);
+  if (!item) return;
+  togglePkg(item.source, item.name, item);
+}
+
+function renderCuratedGrid() {
+  const grid = $("curatedGrid");
+  if (!grid) return;
+  const items = window.DEVDECK_CATALOG || [];
+  const q = ($("curatedFilterInput")?.value || "").trim().toLowerCase();
+  const pacSet = new Set(state.draftConfig?.pacmanPackages || []);
+  const aurSet = new Set(state.draftConfig?.aurPackages || []);
+
+  const filtered = items.filter((it) => {
+    if (state.curatedCategory !== "All" && it.category !== state.curatedCategory) return false;
+    if (state.curatedKind !== "all" && it.kind !== state.curatedKind) return false;
+    if (q) {
+      const hay = `${it.name} ${it.label} ${it.category} ${it.kind} ${it.desc} ${it.source}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (!filtered.length) {
+    grid.innerHTML = `<div class="panel empty-cell" style="grid-column:1/-1">No curated tools match. Switch to <strong>Search All</strong> to query every Arch &amp; AUR package.</div>`;
+    return;
+  }
+
+  grid.innerHTML = filtered.map((it) => {
+    const installed = it.source === "aur" ? aurSet.has(it.name) : pacSet.has(it.name);
+    return `
+      <div class="mkt-card">
+        <div class="mkt-top">
+          <div class="mkt-id-row">
+            <div class="mkt-icon"><i data-lucide="${escapeHtml(it.icon || "package")}"></i></div>
+            <div>
+              <div class="mkt-title">${escapeHtml(it.label)}</div>
+              <div class="mkt-pkg">${escapeHtml(it.name)}</div>
+            </div>
+          </div>
+          <span class="kind-tag kind-${escapeHtml(it.kind)}">${escapeHtml(it.kind)}</span>
+        </div>
+        <p class="mkt-desc">${escapeHtml(it.desc)}</p>
+        <div class="mkt-foot">
+          <div class="mkt-tags">
+            <span class="repo-tag ${it.source === "aur" ? "aur" : ""}">${escapeHtml(it.repo)}</span>
+            ${it.port ? `<span class="pkg-ver">:${it.port}</span>` : ""}
+          </div>
+          <button class="btn ${installed ? "btn-added" : "btn-secondary"} btn-sm" onclick="installCurated('${escapeHtml(it.name)}')">
+            <i data-lucide="${installed ? "check" : "download"}"></i>
+            <span>${installed ? "Installed" : "Install"}</span>
+          </button>
+        </div>
+      </div>`;
+  }).join("");
+  renderIcons();
 }
 
 function renderEnvRows() {
@@ -591,6 +697,17 @@ function connectLogs() {
 // Events
 document.querySelectorAll(".nav-pill").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
 document.querySelectorAll(".ptab").forEach((t) => t.addEventListener("click", () => switchPreviewFile(t.dataset.file)));
+document.querySelectorAll("#storeModeSwitch .seg").forEach((b) =>
+  b.addEventListener("click", () => setStoreMode(b.dataset.mode))
+);
+document.querySelectorAll("#curatedKindFilters .seg").forEach((b) =>
+  b.addEventListener("click", () => {
+    state.curatedKind = b.dataset.kind;
+    document.querySelectorAll("#curatedKindFilters .seg").forEach((x) => x.classList.toggle("active", x === b));
+    renderCuratedGrid();
+  })
+);
+$("curatedFilterInput").addEventListener("input", renderCuratedGrid);
 document.querySelectorAll("#pkgSourceFilters .seg").forEach((b) =>
   b.addEventListener("click", () => {
     state.pkgSource = b.dataset.source;

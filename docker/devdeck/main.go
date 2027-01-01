@@ -261,9 +261,13 @@ location.replace('vnc.html?autoconnect=1&resize=scale&path=' + encodeURIComponen
 			}
 		}
 
-		// Auto-detect GUI Electron apps (e.g. antigravity) when mode isn't explicitly forced to web/terminal
-		autoGUI := meta.Mode == "" && (name == "antigravity" || strings.Contains(strings.ToLower(name), "electron"))
-		if meta.Mode == "gui" || autoGUI {
+		// Auto-detect GUI Electron/desktop apps (antigravity, zed, vscodium-bin, or /opt/*/chrome-sandbox)
+		// even if older system.json saved mode="terminal".
+		lcName := strings.ToLower(name)
+		knownGUI := lcName == "antigravity" || lcName == "zed" || lcName == "vscodium-bin" ||
+			fileExists("/opt/"+name+"/chrome-sandbox") ||
+			(lcName == "antigravity" && fileExists("/opt/Antigravity/chrome-sandbox"))
+		if meta.Mode == "gui" || (knownGUI && meta.Mode != "web") {
 			if err := guiMgr.LaunchApp(name, meta.Cmd); err != nil {
 				http.Error(w, "failed to start GUI app: "+err.Error(), http.StatusInternalServerError)
 				return
@@ -350,6 +354,11 @@ func escapeSSE(s string) string {
 func htmlEscape(s string) string {
 	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#39;")
 	return r.Replace(s)
+}
+
+func fileExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
 }
 
 func envOr(key, fallback string) string {

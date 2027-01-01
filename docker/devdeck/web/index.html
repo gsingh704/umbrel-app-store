@@ -79,30 +79,58 @@
         </div>
       </section>
 
-      <!-- APP STORE: Live pacman + AUR (yay) -->
+      <!-- APP STORE: Curated Marketplace (default) + Live pacman/AUR Search -->
       <section class="view" id="view-store">
         <div class="store-wrap">
-          <div class="store-head">
-            <h1>App Store</h1>
-            <p class="sub">Search Arch official repositories (pacman) and AUR (yay). Installed apps are baked into DevDeck's Dockerfile.</p>
-          </div>
-
-          <div class="toolbar">
-            <div class="search-box">
-              <i data-lucide="search"></i>
-              <input type="search" id="pkgSearchInput" class="input mono" placeholder="Search apps &amp; packages (neovim, lazygit, fzf, docker, yay-bin)" />
+          <div class="store-head store-head-row">
+            <div>
+              <h1>App Store</h1>
+              <p class="sub">Curated dev tools (Dec 2026) verified on Arch Linux &amp; AUR — or search all packages live.</p>
             </div>
-            <div class="seg-group" id="pkgSourceFilters" role="tablist">
-              <button class="seg active" data-source="all">all</button>
-              <button class="seg" data-source="pacman">pacman</button>
-              <button class="seg" data-source="aur">aur</button>
+            <div class="seg-group" id="storeModeSwitch" role="tablist">
+              <button class="seg active" data-mode="curated">Curated</button>
+              <button class="seg" data-mode="all">Search All</button>
             </div>
           </div>
 
-          <div class="status-line" id="pkgStatusLine">Type at least 2 characters to search official Arch repos and AUR.</div>
+          <!-- Curated Marketplace Mode -->
+          <div id="curatedSection">
+            <div class="toolbar">
+              <div class="search-box">
+                <i data-lucide="search"></i>
+                <input type="search" id="curatedFilterInput" class="input" placeholder="Filter curated tools (e.g. file manager, yazi, ai, git, sql, gui)" />
+              </div>
+              <div class="seg-group" id="curatedKindFilters">
+                <button class="seg active" data-kind="all">all</button>
+                <button class="seg" data-kind="tui">tui</button>
+                <button class="seg" data-kind="cli">cli</button>
+                <button class="seg" data-kind="gui">gui</button>
+                <button class="seg" data-kind="web">web</button>
+              </div>
+            </div>
+            <div class="cat-pills" id="curatedCategories"></div>
+            <div class="curated-grid" id="curatedGrid"></div>
+          </div>
 
-          <div class="panel">
-            <div class="pkg-list" id="pkgResults"></div>
+          <!-- Search All (Live pacman + AUR) Mode -->
+          <div id="searchAllSection" class="hidden">
+            <div class="toolbar">
+              <div class="search-box">
+                <i data-lucide="search"></i>
+                <input type="search" id="pkgSearchInput" class="input mono" placeholder="Search all Arch repos &amp; AUR (e.g. neovim, lazygit, fzf, docker, yay-bin)" />
+              </div>
+              <div class="seg-group" id="pkgSourceFilters" role="tablist">
+                <button class="seg active" data-source="all">all</button>
+                <button class="seg" data-source="pacman">pacman</button>
+                <button class="seg" data-source="aur">aur</button>
+              </div>
+            </div>
+
+            <div class="status-line" id="pkgStatusLine">Type at least 2 characters to search official Arch repos and AUR.</div>
+
+            <div class="panel">
+              <div class="pkg-list" id="pkgResults"></div>
+            </div>
           </div>
         </div>
       </section>
@@ -356,6 +384,7 @@
 
   <div class="toast hidden" id="toast" role="status"></div>
   <script src="vendor/lucide.min.js"></script>
+  <script src="catalog.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

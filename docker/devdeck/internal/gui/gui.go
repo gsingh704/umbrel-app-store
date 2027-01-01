@@ -142,7 +142,7 @@ fi
 EXTRA=""
 REALPATH="$(command -v "$BIN" 2>/dev/null || echo "$BIN")"
 if [ -f "/opt/$PKG/chrome-sandbox" ] || [ -f "/opt/Antigravity/chrome-sandbox" ] || \
-   echo "$REALPATH" | grep -qiE 'antigravity|electron|code|brave|chromium|chrome|discord|slack|obsidian'; then
+   echo "$REALPATH" | grep -qiE 'antigravity|electron|code|codium|brave|chromium|chrome|discord|slack|obsidian'; then
   EXTRA="--no-sandbox --disable-dev-shm-usage"
 fi
 

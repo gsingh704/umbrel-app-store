@@ -24,7 +24,7 @@ name: DevDeck
 tagline: Self-contained Arch Linux desktop launcher, pacman/AUR store & Dockerfile editor
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-devdeck/icon.svg
 category: developer
-version: "0.2.1"
+version: "0.2.2"
 port: 7690
 description: >-
   DevDeck is a single self-contained Arch Linux container (zero docker.sock,
@@ -48,10 +48,11 @@ repo: https://github.com/gsingh704/umbrel-app-store
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  0.2.1: Adds auto binary discovery (pacman -Ql) for CLI apps like
-  antigravity-cli, plus built-in self-contained GUI desktop support
-  (Xvfb + openbox + x11vnc + noVNC + pure-Go WebSocket bridge on the same
-  port) with automatic --no-sandbox for Electron apps like Antigravity.
+  0.2.2: Adds a Curated Marketplace (46 verified Dec 2026 Arch/AUR dev tools
+  across AI Agents, Editors & IDEs, File Managers, Git, DB & API, System, and
+  Dev Infra — filter by TUI/CLI/GUI/Web) as the default App Store view with a
+  toggle to Search All. Fixes Electron GUI auto-routing for antigravity/zed/
+  vscodium-bin even when older settings stored mode=terminal.
 dependencies: []
 path: ""
 defaultUsername: ""
