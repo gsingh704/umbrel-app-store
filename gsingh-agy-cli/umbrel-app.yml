@@ -4,7 +4,7 @@ name: agy CLI
 tagline: Antigravity CLI in a lightweight browser terminal
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-agy-cli/icon.svg
 category: developer
-version: "1.0.0"
+version: "1.1.0"
 port: 7681
 description: >-
   Run Google Antigravity CLI (`agy`) right from your browser in a lightweight
@@ -24,6 +24,8 @@ description: >-
   - Pre-installed basics: `git`, `curl`, `jq`, `nano`, `tmux`, `openssh-client`
 
   - Persistent home directory and workspace across updates and restarts
+
+  - Always-on Remote Control daemon auto-starts after sign-in (`antigravity.google.com`)
 developer: Gurjant Singh
 website: https://github.com/gsingh704/umbrel-app-store
 submitter: Gurjant Singh
@@ -32,8 +34,10 @@ repo: https://github.com/gsingh704/umbrel-app-store
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  Initial release: lightweight ttyd web terminal with automatic first-run
-  installation of the official Antigravity CLI (`agy`).
+  Added an always-on Remote Control background supervisor. Once you sign in
+  with `agy login`, `agy remote-control` starts automatically as `umbrel-agy`
+  (configurable via `AGY_INSTANCE_NAME` / `AGY_REMOTE_CONTROL`) and reconnects
+  after container restarts.
 dependencies: []
 path: ""
 defaultUsername: ""

@@ -27,10 +27,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && useradd -m -u 1000 -g 1000 -s /bin/bash coder
 
 COPY --chmod=0755 start-shell.sh /usr/local/bin/start-shell.sh
+COPY --chmod=0755 entrypoint.sh /usr/local/bin/entrypoint.sh
 
 USER 1000:1000
 WORKDIR /home/coder
 
 EXPOSE 7681
 
-CMD ["ttyd", "-W", "-p", "7681", "-t", "titleFixed=agy CLI", "-t", "fontSize=15", "-t", "disableLeaveAlert=true", "/usr/local/bin/start-shell.sh"]
+CMD ["/usr/local/bin/entrypoint.sh"]

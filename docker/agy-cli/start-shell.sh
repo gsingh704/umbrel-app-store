@@ -42,7 +42,15 @@ fi
 cd "$HOME/workspace" || cd "$HOME"
 
 if command -v agy >/dev/null 2>&1; then
-  echo "agy CLI ready ($(agy --version 2>/dev/null || echo 'installed')). Run 'agy' to start."
+  echo "agy CLI ready ($(agy --version 2>/dev/null || echo 'installed'))."
+  if agy login --status >/dev/null 2>&1; then
+    echo "Remote Control:"
+    agy remote-control status 2>/dev/null || true
+    echo "Tip: Remote Control auto-starts in the background (~15s after login)."
+  else
+    echo "Not signed in yet. Run 'agy login' to sign in — Remote Control will auto-start afterwards."
+  fi
+  echo ""
 fi
 
 exec /bin/bash -l

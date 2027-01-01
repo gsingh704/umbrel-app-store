@@ -7,7 +7,7 @@ services:
       APP_PORT: 7681
 
   server:
-    image: ghcr.io/gsingh704/agy-cli:1.0.0
+    image: ghcr.io/gsingh704/agy-cli:1.1.0
     restart: on-failure
     init: true
     user: "1000:1000"
@@ -15,5 +15,7 @@ services:
       HOME: /home/coder
       TERM: xterm-256color
       PATH: /home/coder/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      AGY_REMOTE_CONTROL: "true"
+      AGY_INSTANCE_NAME: "umbrel-agy"
     volumes:
       - ${APP_DATA_DIR}/data:/home/coder
