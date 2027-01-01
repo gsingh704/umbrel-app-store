@@ -120,7 +120,7 @@ func (m *Manager) ensure(name, rawCmd string, port int) (*proc, error) {
 
 func makeProxy(target *url.URL, name string) *httputil.ReverseProxy {
 	prefix := "/web/" + name
-	keepPrefix := name == "filebrowser-bin" || name == "dufs" || name == "jupyterlab"
+	keepPrefix := name == "filebrowser-bin" || name == "dufs" || name == "dufs-bin" || name == "jupyterlab"
 	rp := httputil.NewSingleHostReverseProxy(target)
 	orig := rp.Director
 	rp.Director = func(req *http.Request) {

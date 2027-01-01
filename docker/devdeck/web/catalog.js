@@ -21,7 +21,7 @@ window.DEVDECK_CATALOG = [
 
   // File Managers (Web & TUI)
   { name: "filebrowser-bin", label: "FileBrowser", category: "Files", source: "aur", repo: "aur", kind: "web", mode: "web", port: 8082, cmd: "filebrowser -a 127.0.0.1 -p 8082 -b /web/filebrowser-bin -r /home/coder --noauth", icon: "hard-drive", desc: "Clean native web file manager & editor for /home/coder." },
-  { name: "dufs", label: "dufs", category: "Files", source: "aur", repo: "aur", kind: "web", mode: "web", port: 8083, cmd: "dufs -b 127.0.0.1 -p 8083 --path-prefix /web/dufs -A /home/coder", icon: "folder-sync", desc: "Ultra-light Rust web file server with upload, edit & search." },
+  { name: "dufs-bin", label: "dufs", category: "Files", source: "aur", repo: "aur", kind: "web", mode: "web", port: 8083, cmd: "dufs -b 127.0.0.1 -p 8083 --path-prefix /web/dufs-bin -A /home/coder", icon: "folder-sync", desc: "Ultra-light prebuilt Rust web file server with upload, edit & search." },
   { name: "miniserve", label: "miniserve", category: "Files", source: "pacman", repo: "extra", kind: "web", mode: "web", port: 8084, cmd: "miniserve --interfaces 127.0.0.1 --port 8084 --upload-files /home/coder", icon: "upload", desc: "Instant Rust HTTP file browser & uploader." },
   { name: "yazi", label: "Yazi", category: "Files", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "yazi", icon: "folder-open", desc: "Blazing-fast Rust terminal file manager with previews." },
   { name: "superfile", label: "Superfile", category: "Files", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "spf", icon: "folders", desc: "Modern, polished multi-pane TUI file manager." },
@@ -39,7 +39,7 @@ window.DEVDECK_CATALOG = [
   // Database, HTTP & Docs
   { name: "rainfrog", label: "Rainfrog", category: "DB & API", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "rainfrog", icon: "database", desc: "Lightweight Vim-style TUI client for Postgres/SQLite/MySQL." },
   { name: "harlequin", label: "Harlequin", category: "DB & API", source: "aur", repo: "aur", kind: "tui", mode: "terminal", cmd: "harlequin", icon: "table-2", desc: "Full SQL IDE in your terminal (DuckDB, Postgres, SQLite)." },
-  { name: "lazysql", label: "LazySQL", category: "DB & API", source: "aur", repo: "aur", kind: "tui", mode: "terminal", cmd: "lazysql", icon: "database-zap", desc: "Cross-platform TUI database management tool." },
+  { name: "lazysql-bin", label: "LazySQL", category: "DB & API", source: "aur", repo: "aur", kind: "tui", mode: "terminal", cmd: "lazysql", icon: "database-zap", desc: "Cross-platform prebuilt TUI database management tool." },
   { name: "atac", label: "ATAC", category: "DB & API", source: "pacman", repo: "extra", kind: "tui", mode: "terminal", cmd: "atac", icon: "send", desc: "Offline Rust Postman/Insomnia alternative in the terminal." },
   { name: "posting", label: "Posting", category: "DB & API", source: "aur", repo: "aur", kind: "tui", mode: "terminal", cmd: "posting", icon: "webhook", desc: "Modern Textual-based HTTP API client TUI." },
   { name: "xh", label: "xh", category: "DB & API", source: "pacman", repo: "extra", kind: "cli", mode: "terminal", cmd: "xh --help", icon: "globe", desc: "Friendly, fast HTTPie clone written in Rust." },

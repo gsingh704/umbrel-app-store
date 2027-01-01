@@ -115,20 +115,45 @@ func (r *SelfRunner) Rebuild() error {
 		}
 
 		if len(c.AURPackages) > 0 {
-			if _, err := exec.LookPath("yay"); err != nil {
-				r.logs.Append("Bootstrapping yay-bin for AUR packages...")
-				boot := "git clone --depth 1 https://aur.archlinux.org/yay-bin.git /tmp/yay-bin && cd /tmp/yay-bin && makepkg -si --noconfirm && rm -rf /tmp/yay-bin"
-				if err := r.runStream(ctx, "bash", "-c", boot); err != nil {
+			remaining := []string{}
+			if c.UseChaoticAUR {
+				r.ensureChaoticAUR(ctx)
+				prebuilt := []string{}
+				for _, pkg := range c.AURPackages {
+					if exec.CommandContext(ctx, "pacman", "-Si", pkg).Run() == nil {
+						prebuilt = append(prebuilt, pkg)
+					} else {
+						remaining = append(remaining, pkg)
+					}
+				}
+				if len(prebuilt) > 0 {
+					r.logs.Append("Installing prebuilt binaries from Chaotic-AUR: " + strings.Join(prebuilt, ", "))
+					args := append([]string{"pacman", "-S", "--noconfirm", "--needed"}, prebuilt...)
+					if err := r.runStream(ctx, "sudo", args...); err != nil {
+						r.logs.Append("Chaotic-AUR install failed, falling back to yay: " + err.Error())
+						remaining = append(remaining, prebuilt...)
+					}
+				}
+			} else {
+				remaining = c.AURPackages
+			}
+
+			if len(remaining) > 0 {
+				if _, err := exec.LookPath("yay"); err != nil {
+					r.logs.Append("Bootstrapping yay-bin for AUR packages...")
+					boot := "git clone --depth 1 https://aur.archlinux.org/yay-bin.git /tmp/yay-bin && cd /tmp/yay-bin && makepkg -si --noconfirm && rm -rf /tmp/yay-bin"
+					if err := r.runStream(ctx, "bash", "-c", boot); err != nil {
+						_ = r.store.SetStatus("error", err.Error(), false)
+						r.logs.Append("ERROR: " + err.Error())
+						return
+					}
+				}
+				aurArgs := append([]string{"-S", "--noconfirm", "--needed"}, remaining...)
+				if err := r.runStream(ctx, "yay", aurArgs...); err != nil {
 					_ = r.store.SetStatus("error", err.Error(), false)
 					r.logs.Append("ERROR: " + err.Error())
 					return
 				}
-			}
-			aurArgs := append([]string{"-S", "--noconfirm", "--needed"}, c.AURPackages...)
-			if err := r.runStream(ctx, "yay", aurArgs...); err != nil {
-				_ = r.store.SetStatus("error", err.Error(), false)
-				r.logs.Append("ERROR: " + err.Error())
-				return
 			}
 		}
 
@@ -150,6 +175,18 @@ func (r *SelfRunner) Start() error {
 func (r *SelfRunner) Stop() error {
 	r.logs.Append("DevDeck stays running in self-contained mode.")
 	return r.store.SetStatus("running", "", false)
+}
+
+func (r *SelfRunner) ensureChaoticAUR(ctx context.Context) {
+	check := exec.CommandContext(ctx, "grep", "-q", `^\[chaotic-aur\]`, "/etc/pacman.conf")
+	if check.Run() == nil {
+		return
+	}
+	r.logs.Append("Enabling Chaotic-AUR for prebuilt AUR binaries...")
+	setup := `sudo pacman-key --init && sudo pacman-key --recv-key 3056513887B78AEB --keyserver keyserver.ubuntu.com && sudo pacman-key --lsign-key 3056513887B78AEB && sudo pacman -U --noconfirm 'https://cdn-mirror.chaotic.cx/chaotic-aur/chaotic-keyring.pkg.tar.zst' 'https://cdn-mirror.chaotic.cx/chaotic-aur/chaotic-mirrorlist.pkg.tar.zst' && printf '\n[chaotic-aur]\nInclude = /etc/pacman.d/chaotic-mirrorlist\n' | sudo tee -a /etc/pacman.conf >/dev/null && sudo pacman -Sy --noconfirm`
+	if err := r.runStream(ctx, "bash", "-c", setup); err != nil {
+		r.logs.Append("Chaotic-AUR setup skipped (falling back to yay): " + err.Error())
+	}
 }
 
 func (r *SelfRunner) runStream(ctx context.Context, name string, args ...string) error {

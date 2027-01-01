@@ -43,6 +43,7 @@ type ArchConfig struct {
 	EnableTTYD     bool               `json:"enableTtyd"`
 	TTYDTitle      string             `json:"ttydTitle"`
 	CleanCache     bool               `json:"cleanCache"`
+	UseChaoticAUR  bool               `json:"useChaoticAur"`
 	PacmanPackages []string           `json:"pacmanPackages"`
 	AURPackages    []string           `json:"aurPackages"`
 	EnvVars        []EnvVar           `json:"envVars"`
@@ -67,6 +68,7 @@ func DefaultConfig() ArchConfig {
 		EnableTTYD:     true,
 		TTYDTitle:      "DevDeck",
 		CleanCache:     true,
+		UseChaoticAUR:  true,
 		PacmanPackages: []string{"base-devel", "git", "curl", "tmux", "neovim", "ripgrep", "fd", "jq", "unzip", "openssh", "ttyd"},
 		AURPackages:    []string{},
 		EnvVars:        []EnvVar{{Key: "TERM", Value: "xterm-256color"}},
@@ -219,7 +221,16 @@ func RenderDockerfile(c ArchConfig) string {
 	fmt.Fprintf(&b, "WORKDIR %s\n\n", c.Workdir)
 
 	if len(c.AURPackages) > 0 {
-		b.WriteString("# Bootstrap yay-bin and install AUR packages\n")
+		if c.UseChaoticAUR {
+			b.WriteString("# Enable Chaotic-AUR for prebuilt AUR binaries (falls back to yay-bin)\n")
+			b.WriteString("RUN sudo pacman-key --init && \\\n")
+			b.WriteString("    sudo pacman-key --recv-key 3056513887B78AEB --keyserver keyserver.ubuntu.com && \\\n")
+			b.WriteString("    sudo pacman-key --lsign-key 3056513887B78AEB && \\\n")
+			b.WriteString("    sudo pacman -U --noconfirm 'https://cdn-mirror.chaotic.cx/chaotic-aur/chaotic-keyring.pkg.tar.zst' 'https://cdn-mirror.chaotic.cx/chaotic-aur/chaotic-mirrorlist.pkg.tar.zst' && \\\n")
+			b.WriteString("    printf '\\n[chaotic-aur]\\nInclude = /etc/pacman.d/chaotic-mirrorlist\\n' | sudo tee -a /etc/pacman.conf >/dev/null && \\\n")
+			b.WriteString("    sudo pacman -Sy --noconfirm\n\n")
+		}
+		b.WriteString("# Bootstrap yay-bin and install AUR packages (prebuilt from Chaotic-AUR first)\n")
 		b.WriteString("RUN git clone --depth 1 https://aur.archlinux.org/yay-bin.git /tmp/yay-bin && \\\n")
 		b.WriteString("    cd /tmp/yay-bin && makepkg -si --noconfirm && \\\n")
 		b.WriteString("    rm -rf /tmp/yay-bin && \\\n")

@@ -305,6 +305,7 @@ function populateForm() {
   $("cfgWorkdir").value = c.workdir || "/home/coder";
   $("cfgSharedHome").checked = !!c.sharedHome;
   $("cfgCleanCache").checked = c.cleanCache !== false;
+  $("cfgChaoticAur").checked = c.useChaoticAur !== false;
   $("cfgUsername").value = c.username || "coder";
   $("cfgUID").value = c.uid || 1000;
   $("cfgGID").value = c.gid || 1000;
@@ -328,6 +329,7 @@ function readForm() {
   c.workdir = $("cfgWorkdir").value.trim() || "/home/coder";
   c.sharedHome = $("cfgSharedHome").checked;
   c.cleanCache = $("cfgCleanCache").checked;
+  c.useChaoticAur = $("cfgChaoticAur").checked;
   c.username = $("cfgUsername").value.trim() || "coder";
   c.uid = parseInt($("cfgUID").value, 10) || 1000;
   c.gid = parseInt($("cfgGID").value, 10) || 1000;
@@ -781,7 +783,7 @@ $("btnResetDefaults").addEventListener("click", async () => {
   toast("Reset settings to defaults (kept packages)");
 });
 [
-  "cfgName", "cfgBaseImage", "cfgPort", "cfgWorkdir", "cfgSharedHome", "cfgCleanCache",
+  "cfgName", "cfgBaseImage", "cfgPort", "cfgWorkdir", "cfgSharedHome", "cfgCleanCache", "cfgChaoticAur",
   "cfgUsername", "cfgUID", "cfgGID", "cfgShell", "cfgTimezone", "cfgLocale",
   "cfgSudo", "cfgEnableTtyd", "cfgTtydTitle", "cfgCustomRun",
 ].forEach((id) => {
