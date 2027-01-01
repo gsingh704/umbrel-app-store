@@ -206,7 +206,7 @@ function appLabel(name, meta) {
 function appIconHTML(name, fallbackLucide = "package") {
   const safe = escapeHtml(name);
   const luc = escapeHtml(fallbackLucide);
-  return `<img class="app-logo" src="api/apps/${encodeURIComponent(name)}/icon?v=028" alt="${safe}" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-block'" /><i data-lucide="${luc}" style="display:none"></i>`;
+  return `<img class="app-logo" src="api/apps/${encodeURIComponent(name)}/icon?v=029" alt="${safe}" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-block'" /><i data-lucide="${luc}" style="display:none"></i>`;
 }
 
 function renderHome() {

@@ -24,7 +24,7 @@ name: DevDeck
 tagline: Self-contained Arch Linux desktop launcher, pacman/AUR store & Dockerfile editor
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-devdeck/icon.svg
 category: developer
-version: "0.2.8"
+version: "0.2.9"
 port: 7690
 description: >-
   DevDeck is a single self-contained Arch Linux container (zero docker.sock,
@@ -48,11 +48,11 @@ repo: https://github.com/gsingh704/umbrel-app-store
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  0.2.8: Replaces generic GitHub avatars with official public brand PNGs from
-  homarr-labs/dashboard-icons (openai-light, github-light, opencode, marimo,
-  yazi, btop) plus Google's official antigravity.google icon for both
-  Antigravity IDE and Antigravity CLI. Cache-busts icon URLs so fresh logos
-  appear immediately.
+  0.2.9: Every bundled PNG now comes strictly from verified public brand icon
+  packs (homarr-labs/dashboard-icons and selfhst/icons) — removes all generic
+  GitHub user avatars (falls back cleanly to Lucide for tools with no public
+  brand icon). Upgrades opencode-light, google-antigravity-light, code-server,
+  dufs, miniserve, micro, bottom, sqlite, yazi, and ttyd.
 dependencies: []
 path: ""
 defaultUsername: ""
