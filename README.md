@@ -1,0 +1,28 @@
+# gsingh Umbrel App Store
+
+Personal Community App Store for [umbrelOS](https://umbrel.com) (`id: gsingh`).
+
+## Add to Umbrel
+
+1. Open your Umbrel **App Store**.
+2. Click **⋯** (top right) → **Community App Stores**.
+3. Paste:
+
+   ```text
+   https://github.com/gsingh704/umbrel-app-store
+   ```
+
+4. Click **Add**, then open **gsingh App Store** and install the app you want.
+
+## Apps
+
+| App | ID | Port | Description |
+| --- | --- | --- | --- |
+| **agy CLI** | `gsingh-agy-cli` | `7681` | Lightweight `ttyd` web terminal that installs the official Antigravity CLI (`agy`) on first launch into persistent app data. |
+
+## Container Images
+
+Images are built automatically by GitHub Actions for `linux/amd64` and pushed to GitHub Container Registry (`ghcr.io/gsingh704/*`).
+
+- Make sure the GHCR package visibility is set to **Public** after the first push so Umbrel can pull it without authentication.
+- After bumping `version` in `gsingh-agy-cli/umbrel-app.yml`, update the matching image tag in `gsingh-agy-cli/docker-compose.yml` and push to `main`.

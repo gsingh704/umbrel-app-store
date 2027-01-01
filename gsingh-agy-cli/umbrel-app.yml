@@ -1,0 +1,40 @@
+manifestVersion: 1
+id: gsingh-agy-cli
+name: agy CLI
+tagline: Antigravity CLI in a lightweight browser terminal
+icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-agy-cli/icon.svg
+category: developer
+version: "1.0.0"
+port: 7681
+description: >-
+  Run Google Antigravity CLI (`agy`) right from your browser in a lightweight
+  web terminal powered by ttyd.
+
+
+  Your workspace (`~/workspace`), shell history, `agy` binary, and sign-in
+  configuration are stored persistently in Umbrel app data. On first launch,
+  the official `agy` installer runs automatically inside the terminal so the
+  container image stays small and always starts with the latest CLI release.
+
+
+  - Lightweight Debian-based web terminal (`ttyd`)
+
+  - Official Antigravity CLI (`agy`) installed automatically on first open
+
+  - Pre-installed basics: `git`, `curl`, `jq`, `nano`, `tmux`, `openssh-client`
+
+  - Persistent home directory and workspace across updates and restarts
+developer: Gurjant Singh
+website: https://github.com/gsingh704/umbrel-app-store
+submitter: Gurjant Singh
+submission: https://github.com/gsingh704/umbrel-app-store
+repo: https://github.com/gsingh704/umbrel-app-store
+support: https://github.com/gsingh704/umbrel-app-store/issues
+gallery: []
+releaseNotes: >-
+  Initial release: lightweight ttyd web terminal with automatic first-run
+  installation of the official Antigravity CLI (`agy`).
+dependencies: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""

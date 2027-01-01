@@ -1,0 +1,19 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: gsingh-agy-cli_server_1
+      APP_PORT: 7681
+
+  server:
+    image: ghcr.io/gsingh704/agy-cli:1.0.0
+    restart: on-failure
+    init: true
+    user: "1000:1000"
+    environment:
+      HOME: /home/coder
+      TERM: xterm-256color
+      PATH: /home/coder/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    volumes:
+      - ${APP_DATA_DIR}/data:/home/coder
