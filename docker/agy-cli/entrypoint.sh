@@ -6,6 +6,20 @@ export PATH="$HOME/.local/bin:$PATH"
 
 mkdir -p "$HOME/.local/bin" "$HOME/workspace"
 
+SETTINGS_FILE="$HOME/.gemini/antigravity-cli/settings.json"
+mkdir -p "$(dirname "$SETTINGS_FILE")"
+[ -f "$SETTINGS_FILE" ] || echo '{}' > "$SETTINGS_FILE"
+case "${AGY_YOLO_MODE:-false}" in
+  true|TRUE|1|yes|YES|on|ON)
+    jq '. + {"toolPermission":"always-proceed","allowNonWorkspaceAccess":true,"artifactReviewPolicy":"always-proceed"}' \
+      "$SETTINGS_FILE" > "$SETTINGS_FILE.tmp" && mv "$SETTINGS_FILE.tmp" "$SETTINGS_FILE"
+    ;;
+  *)
+    jq 'del(.toolPermission, .allowNonWorkspaceAccess, .artifactReviewPolicy)' \
+      "$SETTINGS_FILE" > "$SETTINGS_FILE.tmp" && mv "$SETTINGS_FILE.tmp" "$SETTINGS_FILE"
+    ;;
+esac
+
 ENABLE_RC="${AGY_REMOTE_CONTROL:-true}"
 INSTANCE_NAME="${AGY_INSTANCE_NAME:-umbrel-agy}"
 
