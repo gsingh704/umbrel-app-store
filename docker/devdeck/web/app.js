@@ -227,14 +227,17 @@ function renderHome() {
     const icon = APP_ICONS[app.name] || "package";
     const meta = (c.appMeta && c.appMeta[app.name]) || {};
     const label = appLabel(app.name, meta);
-    const portBadge = meta.mode === "web" && meta.port ? `<span class="tile-port">:${meta.port}</span>` : "";
+    const isGUI = meta.mode === "gui" || (!meta.mode && app.name === "antigravity");
+    const badge = meta.mode === "web" && meta.port
+      ? `<span class="tile-port">:${meta.port}</span>`
+      : (isGUI ? `<span class="tile-port" style="color:var(--aur)">gui</span>` : "");
     const href = `apps/${encodeURIComponent(app.name)}`;
     return `
       <div class="app-tile-wrap">
         <a class="app-tile ${app.source === "aur" ? "aur" : ""}" href="${href}" target="_blank" rel="noopener" title="Open ${escapeHtml(label)} in new tab">
           <div class="tile-icon"><i data-lucide="${icon}"></i></div>
           <span class="tile-label">${escapeHtml(label)}</span>
-          ${portBadge}
+          ${badge}
         </a>
         <button class="tile-gear" type="button" title="Configure ${escapeHtml(label)}" onclick="openAppModal('${escapeHtml(app.name)}','${app.source}')">
           <i data-lucide="settings-2"></i>
@@ -254,7 +257,7 @@ function openAppModal(name, source) {
   state.selectedApp = { name, source };
   const icon = APP_ICONS[name] || "package";
   const existing = (state.draftConfig.appMeta && state.draftConfig.appMeta[name]) || {};
-  const mode = existing.mode || (name === "ttyd" ? "web" : "terminal");
+  const mode = existing.mode || (name === "ttyd" ? "web" : (name === "antigravity" ? "gui" : "terminal"));
   const cmd = existing.cmd || APP_CMDS[name] || name;
   const port = existing.port || state.draftConfig.port || 7701;
 

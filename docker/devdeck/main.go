@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 
+	"devdeck/internal/gui"
 	"devdeck/internal/packages"
 	"devdeck/internal/runner"
 	"devdeck/internal/store"
@@ -37,6 +38,8 @@ func main() {
 	pkgClient := packages.NewClient()
 	termMgr := terminal.NewManager()
 	defer termMgr.StopAll()
+	guiMgr := gui.NewManager()
+	defer guiMgr.StopAll()
 
 	archOK := runner.DetectArch()
 	useMock := !archOK
@@ -65,6 +68,7 @@ func main() {
 			"mockMode":      r.IsMock(),
 			"archHost":      archOK,
 			"ttydAvailable": termMgr.Available(),
+			"guiAvailable":  guiMgr.Available(),
 			"status":        sys.Status,
 			"dirty":         sys.Dirty,
 		})
@@ -194,6 +198,31 @@ func main() {
 		writeJSON(w, http.StatusOK, lintDockerfile(body.Dockerfile))
 	})
 
+	// Self-contained noVNC GUI desktop + zero-dependency WebSocket VNC bridge
+	mux.HandleFunc("/gui", func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Location", "gui/")
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	})
+	mux.HandleFunc("/gui/websockify", func(w http.ResponseWriter, req *http.Request) {
+		guiMgr.ServeWebsockify(w, req)
+	})
+	mux.HandleFunc("/gui/", func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/gui/" {
+			if !guiMgr.Available() {
+				guiMgr.ServeStatic(w, req)
+				return
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			fmt.Fprint(w, `<!doctype html><html><head><meta charset="utf-8"><title>DevDeck Desktop</title><script>
+const base = location.pathname.replace(/\/gui\/?$/, '').replace(/^\//, '');
+const wsPath = (base ? base + '/' : '') + 'gui/websockify';
+location.replace('vnc.html?autoconnect=1&resize=scale&path=' + encodeURIComponent(wsPath));
+</script></head><body style="background:#0b0b0d;color:#f4f4f5;font-family:monospace;padding:24px">Opening desktop…</body></html>`)
+			return
+		}
+		guiMgr.ServeStatic(w, req)
+	})
+
 	// Live per-app ttyd reverse proxy (HTTP + WebSocket on DevDeck's single port)
 	mux.HandleFunc("/term/{name}", func(w http.ResponseWriter, req *http.Request) {
 		name := req.PathValue("name")
@@ -230,6 +259,18 @@ func main() {
 			} else {
 				meta.Mode = "terminal"
 			}
+		}
+
+		// Auto-detect GUI Electron apps (e.g. antigravity) when mode isn't explicitly forced to web/terminal
+		autoGUI := meta.Mode == "" && (name == "antigravity" || strings.Contains(strings.ToLower(name), "electron"))
+		if meta.Mode == "gui" || autoGUI {
+			if err := guiMgr.LaunchApp(name, meta.Cmd); err != nil {
+				http.Error(w, "failed to start GUI app: "+err.Error(), http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Location", "../gui/")
+			w.WriteHeader(http.StatusTemporaryRedirect)
+			return
 		}
 
 		// Web apps with a custom port (other than default ttyd) redirect straight to their port in live mode

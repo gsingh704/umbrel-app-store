@@ -62,6 +62,10 @@
               <span id="engineText">mock docker</span>
             </div>
             <div class="foot-actions">
+              <a class="link-btn" href="gui/" target="_blank" rel="noopener">
+                <i data-lucide="monitor"></i>
+                <span>Desktop</span>
+              </a>
               <button class="link-btn" id="btnHomeOpenLogs">
                 <i data-lucide="terminal"></i>
                 <span>Build logs</span>
@@ -296,7 +300,8 @@
       <div class="field">
         <span>Launch mode</span>
         <select id="appModalMode" class="input">
-          <option value="terminal">Terminal app (runs inside shared Arch container)</option>
+          <option value="terminal">Terminal app (runs in ttyd tab)</option>
+          <option value="gui">GUI app (opens in noVNC desktop tab)</option>
           <option value="web">Web app (opens its own port in a new tab)</option>
         </select>
       </div>
