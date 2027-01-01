@@ -28,29 +28,23 @@ if [ ! -x "$HOME/.local/bin/agy" ] && ! command -v agy >/dev/null 2>&1; then
   echo "============================================================"
   echo "  First launch: installing Antigravity CLI (agy)..."
   echo "============================================================"
-  if curl -fsSL https://antigravity.google/cli/install.sh | bash; then
+  if ! curl -fsSL https://antigravity.google/cli/install.sh | bash; then
     echo ""
-    echo "agy installed at $HOME/.local/bin/agy"
-  else
-    echo ""
-    echo "WARNING: agy install failed. You can retry with:"
+    echo "WARNING: agy install failed. Dropping into shell so you can retry:"
     echo "  curl -fsSL https://antigravity.google/cli/install.sh | bash"
+    exec /bin/bash -l
   fi
   echo ""
 fi
 
 cd "$HOME/workspace" || cd "$HOME"
 
-if command -v agy >/dev/null 2>&1; then
-  echo "agy CLI ready ($(agy --version 2>/dev/null || echo 'installed'))."
-  if agy login --status >/dev/null 2>&1; then
-    echo "Remote Control:"
-    agy remote-control status 2>/dev/null || true
-    echo "Tip: Remote Control auto-starts in the background (~15s after login)."
-  else
-    echo "Not signed in yet. Run 'agy login' to sign in — Remote Control will auto-start afterwards."
-  fi
+while true; do
+  agy
+  exit_code=$?
   echo ""
-fi
-
-exec /bin/bash -l
+  read -r -p "agy exited (code ${exit_code}). Press Enter to relaunch agy, or type 'shell' for bash: " choice || break
+  if [ "$choice" = "shell" ] || [ "$choice" = "bash" ] || [ "$choice" = "sh" ]; then
+    /bin/bash -l
+  fi
+done
