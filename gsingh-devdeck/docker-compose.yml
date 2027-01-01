@@ -1,0 +1,20 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: gsingh-devdeck_server_1
+      APP_PORT: 7690
+
+  server:
+    image: ghcr.io/gsingh704/devdeck:0.1.0
+    restart: on-failure
+    init: true
+    environment:
+      PORT: "7690"
+      DATA_DIR: /data
+      MOCK_DOCKER: "1"
+      SHARED_DEV_HOME: /home/coder
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
+      - ${UMBREL_ROOT}/home/Dev:/home/coder

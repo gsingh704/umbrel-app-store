@@ -1,0 +1,27 @@
+{
+  "id": "arch-dev",
+  "name": "Arch Linux Dev",
+  "tagline": "Rolling Arch container with yay-ready dev tools & web terminal",
+  "description": "Lightweight Arch Linux developer environment with base-devel, git, tmux, neovim, ripgrep, fd, and ttyd. Pre-configured with UID 1000 `coder` user so it shares Umbrel's /Home/Dev seamlessly.",
+  "distro": "arch",
+  "category": "dev",
+  "baseImage": "archlinux:latest",
+  "defaultPort": 7701,
+  "defaultShell": "/bin/bash",
+  "packages": [
+    "base-devel",
+    "git",
+    "curl",
+    "tmux",
+    "neovim",
+    "ripgrep",
+    "fd",
+    "jq",
+    "unzip",
+    "openssh",
+    "ttyd"
+  ],
+  "aurPackages": [],
+  "featured": true,
+  "maintainer": "gsingh"
+}

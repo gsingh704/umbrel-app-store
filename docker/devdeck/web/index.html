@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DevDeck — Lightweight Dockerfile &amp; Workspace Launcher</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">D</div>
+        <div>
+          <div class="brand-name">DevDeck</div>
+          <div class="brand-sub">mini-coder for umbrel</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active" data-view="launcher">
+          <span class="nav-icon">▸</span>
+          <span>Launcher</span>
+          <span class="nav-badge" id="navWorkspaceCount">0</span>
+        </button>
+        <button class="nav-item" data-view="store">
+          <span class="nav-icon">◈</span>
+          <span>Template Store</span>
+          <span class="nav-badge" id="navTemplateCount">0</span>
+        </button>
+        <button class="nav-item" data-view="editor">
+          <span class="nav-icon">✎</span>
+          <span>Editor</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="mode-pill" id="modePill">
+          <span class="dot"></span>
+          <span id="modeText">Connecting…</span>
+        </div>
+        <div class="sidebar-stats">
+          <span id="statRunning">0 running</span>
+          <span>•</span>
+          <span id="statTotal">0 workspaces</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- Launcher View -->
+      <section class="view active" id="view-launcher">
+        <header class="view-header">
+          <div>
+            <h1>Launcher</h1>
+            <p class="subtitle">Start, stop, edit, and rebuild your Dockerfile workspaces.</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-ghost" id="btnRefreshWorkspaces">Refresh</button>
+            <button class="btn btn-primary" id="btnQuickArch">+ New Arch Dev</button>
+          </div>
+        </header>
+
+        <div class="grid" id="workspacesGrid"></div>
+      </section>
+
+      <!-- Template Store View -->
+      <section class="view" id="view-store">
+        <header class="view-header">
+          <div>
+            <h1>Template Store</h1>
+            <p class="subtitle">yay-style Dockerfile recipes — search by distro or package, then fork into a workspace.</p>
+          </div>
+        </header>
+
+        <div class="store-controls">
+          <input type="search" id="storeSearch" class="input search-input" placeholder="Search templates or packages (e.g. arch, neovim, adb, tmux)…" />
+          <div class="filter-pills" id="storeFilters">
+            <button class="pill active" data-filter="all">All</button>
+            <button class="pill" data-filter="arch">arch</button>
+            <button class="pill" data-filter="ubuntu">ubuntu</button>
+            <button class="pill" data-filter="debian">debian</button>
+            <button class="pill" data-filter="mobile">mobile</button>
+          </div>
+        </div>
+
+        <div class="grid" id="templatesGrid"></div>
+      </section>
+
+      <!-- Editor View -->
+      <section class="view" id="view-editor">
+        <header class="view-header editor-header">
+          <div class="editor-title-row">
+            <h1>Editor</h1>
+            <select id="editorWorkspaceSelect" class="input select-compact"></select>
+            <span class="status-chip" id="editorStatusChip"></span>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-ghost" id="btnCopyDockerfile">Copy Dockerfile</button>
+            <button class="btn btn-ghost" id="btnToggleLogs">Logs</button>
+            <button class="btn btn-secondary" id="btnSaveWorkspace">Save</button>
+            <button class="btn btn-primary" id="btnSaveAndRebuild">Save &amp; Rebuild</button>
+          </div>
+        </header>
+
+        <div id="editorEmpty" class="empty-card hidden">
+          <h2>No workspace selected</h2>
+          <p>Launch an <strong>Arch Linux Dev</strong> workspace first to edit its Dockerfile and Compose stack.</p>
+          <button class="btn btn-primary" id="btnEditorLaunchArch">Create arch-dev workspace</button>
+        </div>
+
+        <div id="editorWorkspacePanel">
+          <div class="editor-tabs">
+            <button class="tab active" data-tab="visual">Visual Builder</button>
+            <button class="tab" data-tab="dockerfile">Dockerfile</button>
+            <button class="tab" data-tab="compose">compose.yaml</button>
+            <button class="tab" data-tab="env">.env</button>
+          </div>
+
+          <!-- Visual Builder -->
+          <div class="tab-panel active" id="tab-visual">
+            <div class="visual-grid">
+              <div class="panel-card">
+                <h3>Base &amp; Runtime</h3>
+                <label class="field">
+                  <span>Base Image</span>
+                  <select id="visBaseImage" class="input">
+                    <option value="archlinux:latest">archlinux:latest (Arch Rolling)</option>
+                    <option value="ubuntu:24.04">ubuntu:24.04 (Ubuntu LTS)</option>
+                    <option value="debian:trixie-slim">debian:trixie-slim (Debian Slim)</option>
+                  </select>
+                </label>
+                <div class="field-row">
+                  <label class="field">
+                    <span>Exposed Port</span>
+                    <input type="number" id="visPort" class="input" min="1" max="65535" />
+                  </label>
+                  <label class="field">
+                    <span>Default Shell / App</span>
+                    <select id="visShell" class="input">
+                      <option value="ttyd">Web Terminal (ttyd)</option>
+                      <option value="bash">Plain /bin/bash</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="toggle-row">
+                  <input type="checkbox" id="visSharedHome" />
+                  <span>Mount shared <strong>/Home/Dev</strong> to <code>/home/coder</code></span>
+                </label>
+              </div>
+
+              <div class="panel-card">
+                <div class="panel-card-head">
+                  <h3>Packages</h3>
+                  <span class="hint-tag" id="visPkgManager">pacman</span>
+                </div>
+                <div class="pkg-add-row">
+                  <input type="text" id="visPkgInput" class="input" placeholder="Add package (e.g. htop, fzf, go, nodejs)…" />
+                  <button class="btn btn-secondary" id="btnAddPkg">Add</button>
+                </div>
+                <div class="chip-list" id="visPkgList"></div>
+                <div class="quick-packs">
+                  <span class="muted">Quick add:</span>
+                  <button class="mini-chip" data-pkg="htop">+ htop</button>
+                  <button class="mini-chip" data-pkg="fzf">+ fzf</button>
+                  <button class="mini-chip" data-pkg="nodejs">+ nodejs</button>
+                  <button class="mini-chip" data-pkg="python">+ python</button>
+                  <button class="mini-chip" data-pkg="go">+ go</button>
+                  <button class="mini-chip" data-pkg="github-cli">+ github-cli</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="visual-actions">
+              <button class="btn btn-primary" id="btnApplyVisual">Generate Dockerfile from Visual Builder</button>
+              <span class="muted">Updates the <code>Dockerfile</code> tab directly so you can review before rebuilding.</span>
+            </div>
+          </div>
+
+          <!-- Raw Editors -->
+          <div class="tab-panel" id="tab-dockerfile">
+            <textarea id="codeDockerfile" class="code-editor" spellcheck="false"></textarea>
+          </div>
+          <div class="tab-panel" id="tab-compose">
+            <textarea id="codeCompose" class="code-editor" spellcheck="false"></textarea>
+          </div>
+          <div class="tab-panel" id="tab-env">
+            <textarea id="codeEnv" class="code-editor" spellcheck="false"></textarea>
+          </div>
+
+          <div class="lint-bar" id="lintBar"></div>
+
+          <div class="log-drawer" id="logDrawer">
+            <div class="log-header">
+              <span>Live Build &amp; Container Logs</span>
+              <div class="log-actions">
+                <button class="btn-link" id="btnClearLogs">Clear view</button>
+                <button class="btn-link" id="btnCloseLogs">Hide</button>
+              </div>
+            </div>
+            <pre class="log-body" id="logBody">Waiting for logs…</pre>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Create Workspace Modal -->
+  <div class="modal-backdrop hidden" id="createModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modalTitle">Create Workspace</h2>
+        <button class="btn-link" id="btnCloseModal">✕</button>
+      </div>
+      <p class="subtitle" id="modalSubtitle"></p>
+      <label class="field">
+        <span>Workspace Name</span>
+        <input type="text" id="modalName" class="input" placeholder="e.g. my-arch-box" />
+      </label>
+      <label class="field">
+        <span>Host Port <span class="muted">(optional — auto-assigned if blank)</span></span>
+        <input type="number" id="modalPort" class="input" placeholder="7701" min="1" max="65535" />
+      </label>
+      <label class="toggle-row">
+        <input type="checkbox" id="modalSharedHome" checked />
+        <span>Mount shared <strong>/Home/Dev</strong> (dotfiles, <code>agy</code>, SSH keys follow you)</span>
+      </label>
+      <label class="toggle-row">
+        <input type="checkbox" id="modalBuildNow" checked />
+        <span>Build &amp; start immediately after creating</span>
+      </label>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" id="btnCancelModal">Cancel</button>
+        <button class="btn btn-primary" id="btnConfirmCreate">Create Workspace</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

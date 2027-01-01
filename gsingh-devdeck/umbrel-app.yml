@@ -1,0 +1,58 @@
+manifestVersion: 1.1
+id: gsingh-devdeck
+environment:
+  - name: MOCK_DOCKER
+    services:
+      - server
+    default: "1"
+    options:
+      - "0"
+    note: >-
+      Keep set to 1 for safe Mock Docker mode (no host docker.sock required).
+      Switch to 0 only when /var/run/docker.sock is mounted.
+folderAccess:
+  - id: dev-home
+    name: Shared Dev Home
+    note: >-
+      Shared /home/coder root for agy CLI, Android Tools, DevDeck, and future
+      devtools apps (dotfiles, .local/bin, SDK, and workspace). Defaults to /Home/Dev.
+    mounts:
+      - service: server
+        targetPath: /home/coder
+        readOnly: false
+name: DevDeck
+tagline: Lightweight Dockerfile launcher, template store & visual editor
+icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-devdeck/icon.svg
+category: developer
+version: "0.1.0"
+port: 7690
+description: >-
+  DevDeck is a lightweight, self-hosted mini-Coder for Umbrel — a single
+  zero-dependency Go binary with an embedded dark web UI for managing
+  Dockerfile-based workspaces without Terraform, Postgres, or WireGuard overhead.
+
+
+  - Launcher: create, start, stop, rebuild, and delete workspaces in one click
+
+  - Template Store (yay-style): search recipes by distro or package (starts with arch-dev, ubuntu-dev, and android-tools)
+
+  - UI-First Editor: visual base-image & package-chip builder synced directly to raw Dockerfile, compose.yaml, and .env tabs
+
+  - Live SSE Build Logs & Dockerfile lint tips
+
+  - Safe Mock Docker mode by default, ready for Live Docker when mounted to docker.sock
+developer: Gurjant Singh
+website: https://github.com/gsingh704/umbrel-app-store
+submitter: Gurjant Singh
+submission: https://github.com/gsingh704/umbrel-app-store
+repo: https://github.com/gsingh704/umbrel-app-store
+support: https://github.com/gsingh704/umbrel-app-store/issues
+gallery: []
+releaseNotes: >-
+  Initial 0.1.0 release of DevDeck featuring the Launcher, yay-style Template
+  Store (arch-dev, ubuntu-dev, android-tools), Visual Builder <-> raw Dockerfile
+  editor, lint tips, and SSE build log streaming.
+dependencies: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""

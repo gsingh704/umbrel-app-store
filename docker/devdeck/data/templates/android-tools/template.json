@@ -1,0 +1,24 @@
+{
+  "id": "android-tools",
+  "name": "Android SDK CLI",
+  "tagline": "adb, fastboot, OpenJDK 21, and Android SDK tools",
+  "description": "Ready-to-use Android CLI environment matching your Umbrel android-tools image, pre-wired with JAVA_HOME and ANDROID_HOME pointing at /home/coder/android.",
+  "distro": "debian",
+  "category": "mobile",
+  "baseImage": "debian:trixie-slim",
+  "defaultPort": 7720,
+  "defaultShell": "/bin/bash",
+  "packages": [
+    "adb",
+    "fastboot",
+    "openjdk-21-jdk-headless",
+    "git",
+    "curl",
+    "tmux",
+    "jq",
+    "unzip",
+    "zip"
+  ],
+  "featured": false,
+  "maintainer": "gsingh"
+}

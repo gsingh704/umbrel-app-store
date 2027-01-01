@@ -1,0 +1,23 @@
+{
+  "id": "ubuntu-dev",
+  "name": "Ubuntu 24.04 Dev",
+  "tagline": "Predictable LTS Ubuntu container for Node, Python, and builds",
+  "description": "Clean Ubuntu 24.04 base with curl, git, tmux, build-essential, and jq. Ideal when you want LTS compatibility instead of rolling Arch packages.",
+  "distro": "ubuntu",
+  "category": "dev",
+  "baseImage": "ubuntu:24.04",
+  "defaultPort": 7710,
+  "defaultShell": "/bin/bash",
+  "packages": [
+    "build-essential",
+    "git",
+    "curl",
+    "tmux",
+    "jq",
+    "unzip",
+    "openssh-client",
+    "nano"
+  ],
+  "featured": false,
+  "maintainer": "gsingh"
+}
