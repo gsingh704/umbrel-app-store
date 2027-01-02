@@ -39,4 +39,4 @@ ENV HOME=/data \
     ADGUARD_TUN_ROUTING_MODE=AUTO
 
 EXPOSE 7702 1081
-ENTRYPOINT ["/bin/sh", "-c", "mkdir -p /data/.local/share /data/.config && exec /usr/local/bin/adguard-vpn-ui"]
+ENTRYPOINT ["/bin/sh", "-c", "mkdir -p /data/.local/share /data/.config && if [ ! -s /data/machine-id ]; then od -An -tx1 -N16 /dev/urandom | tr -d ' \n' > /data/machine-id; fi && cp /data/machine-id /etc/machine-id && exec /usr/local/bin/adguard-vpn-ui"]

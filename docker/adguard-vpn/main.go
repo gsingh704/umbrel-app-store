@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.1.2"
+const appVersion = "0.1.3"
 
 var (
 	ansiRe     = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
@@ -54,6 +54,7 @@ func addLog(line string) {
 	if line == "" {
 		return
 	}
+	log.Println(line)
 	logsMu.Lock()
 	defer logsMu.Unlock()
 	ts := time.Now().Format("15:04:05")
