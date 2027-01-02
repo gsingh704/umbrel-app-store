@@ -102,6 +102,9 @@ func applyStartupConfig() {
 
 	_, _ = runCLI(10*time.Second, "config", "set-show-hints", "off")
 	_, _ = runCLI(10*time.Second, "config", "set-show-notifications", "off")
+	if mode == "SOCKS" {
+		_, _ = runCLI(10*time.Second, "config", "set-change-system-dns", "off")
+	}
 	if out, err := runCLI(10*time.Second, "config", "set-mode", mode); err != nil {
 		addLog("set-mode error: " + out)
 	}
@@ -627,7 +630,8 @@ async function refresh(withTrace) {
   document.getElementById('modeSel').value = d.mode;
 
   const userPart = d.socks_auth ? (encodeURIComponent(d.socks_user) + ':<password>@') : '';
-  document.getElementById('socksUrl').textContent = 'socks5://' + userPart + host + ':' + d.socks_port;
+  const targetHost = d.socks_auth ? host : '127.0.0.1';
+  document.getElementById('socksUrl').textContent = 'socks5://' + userPart + targetHost + ':' + d.socks_port;
   document.getElementById('authNote').textContent = d.socks_auth
     ? 'Authenticated LAN SOCKS5 enabled on 0.0.0.0:' + d.socks_port + '. Replace <password> with ADGUARD_SOCKS_PASS.'
     : 'Loopback-only (127.0.0.1:' + d.socks_port + '). Set ADGUARD_SOCKS_USER and ADGUARD_SOCKS_PASS in Umbrel App Settings to expose to other apps/LAN.';

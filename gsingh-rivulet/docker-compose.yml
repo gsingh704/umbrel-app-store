@@ -15,9 +15,11 @@ services:
     environment:
       APP_PATH: /data
       HTTP_PORT: "11470"
-      HTTPS_PORT: "0"
+      HTTPS_PORT: "12470"
       BT_LISTEN_PORT: "11471"
       RIVULET_HWACCEL: "vaapi"
+      RIVULET_PUBLIC_URL: ""
+      RIVULET_CERT_IP: ""
       RIVULET_ALLOWED_ORIGINS: "https://web.stremio.com"
       RIVULET_BT_PROXY: ""
       WEB_UI_LOCATION: "https://web.stremio.com/"
