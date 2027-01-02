@@ -140,6 +140,16 @@ function renderChrome() {
   badge.textContent = sys.status;
   badge.className = `status-badge status-${sys.status}`;
 
+  const verBadge = $("appVersionBadge");
+  if (verBadge) {
+    if (h && h.version) {
+      verBadge.textContent = `v${h.version}`;
+      verBadge.classList.remove("hidden");
+    } else {
+      verBadge.classList.add("hidden");
+    }
+  }
+
   $("dirtyBadge").classList.toggle("hidden", !sys.dirty);
 
   const powerBtn = $("btnPower");
@@ -208,7 +218,7 @@ function appLabel(name, meta) {
 function appIconHTML(name, fallbackLucide = "package") {
   const safe = escapeHtml(name);
   const luc = escapeHtml(fallbackLucide);
-  return `<img class="app-logo" src="api/apps/${encodeURIComponent(name)}/icon?v=0211" alt="${safe}" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-block'" /><i data-lucide="${luc}" style="display:none"></i>`;
+  return `<img class="app-logo" src="api/apps/${encodeURIComponent(name)}/icon?v=0212" alt="${safe}" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-block'" /><i data-lucide="${luc}" style="display:none"></i>`;
 }
 
 function renderHome() {

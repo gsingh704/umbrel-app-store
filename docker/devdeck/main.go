@@ -23,6 +23,8 @@ import (
 //go:embed web/*
 var webFS embed.FS
 
+var appVersion = "0.2.12"
+
 type LintTip struct {
 	Level   string `json:"level"`
 	Message string `json:"message"`
@@ -74,6 +76,7 @@ func main() {
 		active := append(termMgr.ActiveNames(), webMgr.ActiveNames()...)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":            true,
+			"version":       appVersion,
 			"mockMode":      r.IsMock(),
 			"archHost":      archOK,
 			"ttydAvailable": termMgr.Available(),
