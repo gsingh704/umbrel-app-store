@@ -9,7 +9,7 @@ window.DEVDECK_CATALOG = [
   { name: "aichat", label: "AIChat", category: "AI Agents", source: "nixpkgs", repo: "nixpkgs", kind: "tui", mode: "terminal", cmd: "aichat", icon: "terminal", desc: "All-in-one LLM CLI/REPL with shell assistant and RAG." },
 
   // Editors, IDEs & Notebooks
-  { name: "code-server", label: "VS Code (Web)", category: "Editors & IDEs", source: "nixpkgs", repo: "nixpkgs", kind: "web", mode: "web", port: 8080, cmd: "code-server --bind-addr 127.0.0.1:8080 --auth none /home/coder", icon: "code-2", desc: "Native VS Code right in your browser." },
+  { name: "code-server", label: "VS Code (Web)", category: "Editors & IDEs", source: "nixpkgs", repo: "nixos-26.05", kind: "web", mode: "web", port: 8080, cmd: "code-server --bind-addr 127.0.0.1:8080 --auth none --disable-telemetry --disable-update-check /home/coder", icon: "code-2", desc: "Native VS Code in the browser (uses cached nixos-26.05 binary for fast installs)." },
   { name: "neovim", label: "Neovim", category: "Editors & IDEs", source: "nixpkgs", repo: "nixpkgs", kind: "tui", mode: "terminal", cmd: "nvim", icon: "file-pen-line", desc: "Hyperextensible modal code editor." },
   { name: "helix", label: "Helix", category: "Editors & IDEs", source: "nixpkgs", repo: "nixpkgs", kind: "tui", mode: "terminal", cmd: "hx", icon: "square-code", desc: "Post-modern Rust modal editor with built-in LSP & tree-sitter." },
   { name: "micro", label: "Micro", category: "Editors & IDEs", source: "nixpkgs", repo: "nixpkgs", kind: "tui", mode: "terminal", cmd: "micro", icon: "file-text", desc: "Modern terminal editor with familiar Ctrl-S/Ctrl-C bindings." },

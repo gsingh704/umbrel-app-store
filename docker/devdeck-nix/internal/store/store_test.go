@@ -42,3 +42,23 @@ func TestResolveLaunchAgyOptions(t *testing.T) {
 		t.Fatalf("unexpected env: %v", env)
 	}
 }
+
+func TestCodeServerUsesCachedStableInput(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.NixPackages = []string{"neovim", "code-server"}
+	flake := RenderFlakeNix(cfg)
+	for _, want := range []string{
+		`nixpkgs-stable.url = "github:NixOS/nixpkgs/nixos-26.05";`,
+		"pkgsStable.code-server",
+		"neovim",
+	} {
+		if !strings.Contains(flake, want) {
+			t.Fatalf("flake.nix missing %q:\n%s", want, flake)
+		}
+	}
+
+	cmd, _ := ResolveLaunch("code-server", AppMeta{Mode: "web", Port: 8080, Cmd: "code-server"})
+	if !strings.Contains(cmd, "--bind-addr 127.0.0.1:8080") || !strings.Contains(cmd, "--disable-telemetry") {
+		t.Fatalf("unexpected code-server cmd: %s", cmd)
+	}
+}

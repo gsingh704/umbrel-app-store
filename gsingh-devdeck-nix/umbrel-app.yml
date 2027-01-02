@@ -24,7 +24,7 @@ name: DevDeck Nix
 tagline: Declarative Nix desktop launcher, nixpkgs store & flake.nix / Dockerfile exporter
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-devdeck-nix/icon.svg
 category: developer
-version: "0.1.5"
+version: "0.1.6"
 port: 7691
 description: >-
   DevDeck Nix is a self-contained declarative Nix workspace on a minimal Debian
@@ -49,7 +49,13 @@ repo: https://github.com/gsingh704/umbrel-app-store
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  0.1.5: Polish Nix Config UI labels (remove leftover Dockerfile/pacman/AUR
+  0.1.6: Fix runaway agy remote-control daemon fork-loop (detect live serve
+  PIDs in /proc and add exponential backoff), pull code-server from cached
+  nixos-26.05 binary input instead of compiling VS Code from source, preserve
+  Nix PATH inside web app subprocesses, fix reverse-proxy keepPrefix/Origin
+  rewriting for code-server/filebrowser/dufs/jupyter, add Generations panel,
+  build cancel, flake.lock update, app runtime log viewer, and fix Nix Config
+  button styles & copy bug. Also includes 0.1.5: Polish Nix Config UI labels (remove leftover Dockerfile/pacman/AUR
   copy), map Nix icon aliases and skip missing PNG requests (zero 404s), and
   silence obsolete /api/lint calls. Also includes 0.1.4: Fix loadSystem() calling normalizeLoadedConfig so Install buttons
   work immediately without crashing on undefined pacmanPackages, and show

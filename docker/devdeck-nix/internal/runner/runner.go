@@ -84,9 +84,11 @@ func DetectNix() bool {
 
 type Runner interface {
 	Rebuild() error
+	Cancel() bool
+	UpdateLock() error
 	Start() error
 	Stop() error
-	Rollback() (string, error)
+	Rollback(targetGen string) (string, error)
 	CollectGarbage() error
 	ListGenerations() []Generation
 	IsMock() bool
@@ -94,10 +96,11 @@ type Runner interface {
 
 // SelfRunner applies declarative flake.nix generations directly using single-user Nix.
 type SelfRunner struct {
-	store *store.Store
-	logs  *LogHub
-	mu    sync.Mutex
-	busy  bool
+	store  *store.Store
+	logs   *LogHub
+	mu     sync.Mutex
+	busy   bool
+	cancel context.CancelFunc
 }
 
 func NewSelfRunner(s *store.Store, logs *LogHub) *SelfRunner {
@@ -186,17 +189,33 @@ func (r *SelfRunner) Rebuild() error {
 		outLink := filepath.Join(r.generationsDir(), genName)
 
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
-		defer cancel()
+		r.mu.Lock()
+		r.cancel = cancel
+		r.mu.Unlock()
+		defer func() {
+			cancel()
+			r.mu.Lock()
+			r.cancel = nil
+			r.mu.Unlock()
+		}()
 
 		dataDir := r.store.Dir()
 		args := []string{
 			"--extra-experimental-features", "nix-command flakes",
 			"build",
+			"-L",
+			"--max-jobs", "1",
+			"--cores", "2",
 			"--out-link", outLink,
 			"path:" + dataDir,
 		}
 		r.logs.Append("$ nix " + strings.Join(args, " "))
 		if err := r.runStream(ctx, "nix", args...); err != nil {
+			if ctx.Err() == context.Canceled {
+				r.logs.Append("Build canceled by user.")
+				_ = r.store.SetStatus("stopped", "Build canceled", false)
+				return
+			}
 			r.logs.Append("ERROR: " + err.Error())
 			_ = r.store.SetStatus("error", err.Error(), false)
 			return
@@ -212,22 +231,93 @@ func (r *SelfRunner) Rebuild() error {
 	return nil
 }
 
-func (r *SelfRunner) Rollback() (string, error) {
-	gens := r.ListGenerations()
-	if len(gens) < 2 {
-		return "", fmt.Errorf("no previous generation to roll back to")
+func (r *SelfRunner) Cancel() bool {
+	r.mu.Lock()
+	cancel := r.cancel
+	r.mu.Unlock()
+	if cancel == nil {
+		return false
 	}
-	target := gens[1]
-	for i, g := range gens {
-		if g.Active && i+1 < len(gens) {
-			target = gens[i+1]
-			break
+	cancel()
+	return true
+}
+
+func (r *SelfRunner) UpdateLock() error {
+	r.mu.Lock()
+	if r.busy {
+		r.mu.Unlock()
+		return fmt.Errorf("another Nix operation is already in progress")
+	}
+	r.busy = true
+	r.mu.Unlock()
+
+	r.logs.Append("Updating flake.lock...")
+	go func() {
+		defer func() {
+			r.mu.Lock()
+			r.busy = false
+			r.mu.Unlock()
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		r.mu.Lock()
+		r.cancel = cancel
+		r.mu.Unlock()
+		defer func() {
+			cancel()
+			r.mu.Lock()
+			r.cancel = nil
+			r.mu.Unlock()
+		}()
+		dataDir := r.store.Dir()
+		args := []string{
+			"--extra-experimental-features", "nix-command flakes",
+			"flake", "update",
+			"--flake", "path:" + dataDir,
+		}
+		r.logs.Append("$ nix " + strings.Join(args, " "))
+		if err := r.runStream(ctx, "nix", args...); err != nil {
+			r.logs.Append("UPDATE ERROR: " + err.Error())
+			return
+		}
+		r.logs.Append("flake.lock updated. Click Rebuild to apply.")
+	}()
+	return nil
+}
+
+func (r *SelfRunner) Rollback(targetGen string) (string, error) {
+	gens := r.ListGenerations()
+	if len(gens) == 0 {
+		return "", fmt.Errorf("no generations available yet")
+	}
+	var target Generation
+	found := false
+	if strings.TrimSpace(targetGen) != "" {
+		for _, g := range gens {
+			if g.Name == targetGen {
+				target = g
+				found = true
+				break
+			}
+		}
+		if !found {
+			return "", fmt.Errorf("generation %q not found", targetGen)
+		}
+	} else {
+		if len(gens) < 2 {
+			return "", fmt.Errorf("no previous generation to roll back to")
+		}
+		target = gens[1]
+		for i, g := range gens {
+			if g.Active && i+1 < len(gens) {
+				target = gens[i+1]
+				break
+			}
 		}
 	}
 	if err := r.switchProfile(target.Path); err != nil {
 		return "", err
 	}
-	r.logs.Append("Rolled back active profile -> " + target.Name)
+	r.logs.Append("Switched active profile -> " + target.Name)
 	_ = r.store.SetStatus("running", "", false)
 	return target.Name, nil
 }
@@ -331,17 +421,42 @@ func (m *MockRunner) Rebuild() error {
 	return nil
 }
 
-func (m *MockRunner) Rollback() (string, error) {
+func (m *MockRunner) Cancel() bool { return false }
+
+func (m *MockRunner) UpdateLock() error {
+	m.logs.Append("[preview] Would run nix flake update")
+	return nil
+}
+
+func (m *MockRunner) Rollback(targetGen string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if len(m.gens) < 2 {
-		return "", fmt.Errorf("no previous generation to roll back to")
+	if len(m.gens) == 0 {
+		return "", fmt.Errorf("no generations available yet")
 	}
-	m.gens[0].Active = false
-	m.gens[1].Active = true
-	name := m.gens[1].Name
+	idx := -1
+	if strings.TrimSpace(targetGen) != "" {
+		for i, g := range m.gens {
+			if g.Name == targetGen {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
+			return "", fmt.Errorf("generation %q not found", targetGen)
+		}
+	} else {
+		if len(m.gens) < 2 {
+			return "", fmt.Errorf("no previous generation to roll back to")
+		}
+		idx = 1
+	}
+	for i := range m.gens {
+		m.gens[i].Active = i == idx
+	}
+	name := m.gens[idx].Name
 	_ = m.store.SetActiveGeneration(name)
-	m.logs.Append("[preview] Rolled back -> " + name)
+	m.logs.Append("[preview] Switched active profile -> " + name)
 	return name, nil
 }
 

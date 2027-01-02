@@ -40,15 +40,43 @@ type AppMeta struct {
 
 var defaultAppCmds = map[string]string{
 	"antigravity-cli": "agy",
+	"code-server":     "code-server --bind-addr 127.0.0.1:8080 --auth none --disable-telemetry --disable-update-check /home/coder",
+	"opencode":        "opencode web --hostname 127.0.0.1 --port 4096",
+	"filebrowser":     "filebrowser -a 127.0.0.1 -p 8082 -b /web/filebrowser -r /home/coder --noauth",
+	"dufs":            "dufs -b 127.0.0.1 -p 8083 --path-prefix /web/dufs -A /home/coder",
+	"miniserve":       "miniserve --interfaces 127.0.0.1 --port 8084 --upload-files /home/coder",
+	"jupyter":         "jupyter lab --ip=127.0.0.1 --port=8888 --no-browser --ServerApp.token='' --ServerApp.base_url=/web/jupyter/ --ServerApp.root_dir=/home/coder",
+	"marimo":          "marimo edit --host 127.0.0.1 --port 2718 --no-token --headless",
+	"glances":         "glances -w -B 127.0.0.1 -p 61208",
+	"syncthing":       "syncthing serve --no-browser --gui-address=127.0.0.1:8384",
+	"gitea":           "gitea web -p 3000",
+	"sqlite-web":      "sqlite_web -H 127.0.0.1 -p 8085 --no-browser",
 	"neovim":          "nvim",
+	"helix":           "hx",
 	"ripgrep":         "rg",
 	"github-cli":      "gh",
+	"gh":              "gh",
 	"openssh":         "ssh",
 	"lazygit":         "lazygit",
 	"yazi":            "yazi",
 	"bottom":          "btm",
+	"superfile":       "spf",
 	"ttyd":            "ttyd",
 	"terminal":        "bash",
+}
+
+var defaultWebPorts = map[string]int{
+	"code-server": 8080,
+	"opencode":    4096,
+	"filebrowser": 8082,
+	"dufs":        8083,
+	"miniserve":   8084,
+	"sqlite-web":  8085,
+	"jupyter":     8888,
+	"marimo":      2718,
+	"glances":     61208,
+	"syncthing":   8384,
+	"gitea":       3000,
 }
 
 // AgyDaemonConfig controls the built-in always-on `agy remote-control` daemon supervisor.
@@ -72,10 +100,10 @@ func IsAgyApp(name string, meta AppMeta) bool {
 // ResolveLaunch computes the effective launch command and per-app env overrides for an app.
 func ResolveLaunch(name string, meta AppMeta) (string, []string) {
 	cmd := strings.TrimSpace(meta.Cmd)
-	if cmd == "" || (name == "antigravity-cli" && cmd == "antigravity-cli") {
+	if cmd == "" || cmd == name {
 		if def, ok := defaultAppCmds[name]; ok {
 			cmd = def
-		} else {
+		} else if cmd == "" {
 			cmd = name
 		}
 	}
@@ -283,31 +311,57 @@ func cleanPkgList(in []string) []string {
 func RenderFlakeNix(c NixConfig) string {
 	c = NormalizeConfig(c)
 	pkgs := cleanPkgList(c.NixPackages)
+	needsStableCodeServer := false
+	for _, p := range pkgs {
+		if p == "code-server" && !strings.Contains(c.Channel, "nixos-26.05") {
+			needsStableCodeServer = true
+			break
+		}
+	}
 	var b strings.Builder
 	b.WriteString("{\n")
 	fmt.Fprintf(&b, "  description = %q;\n\n", c.Name+" declarative Nix environment")
 	b.WriteString("  inputs = {\n")
 	fmt.Fprintf(&b, "    nixpkgs.url = %q;\n", c.Channel)
+	if needsStableCodeServer {
+		// Hydra's cached binary for code-server lives on nixos-26.05 (code-server-4.115.0).
+		// Pulling it from nixpkgs-stable avoids compiling VS Code from source on rebuild.
+		b.WriteString("    nixpkgs-stable.url = \"github:NixOS/nixpkgs/nixos-26.05\";\n")
+	}
 	b.WriteString("  };\n\n")
-	b.WriteString("  outputs = { self, nixpkgs }:\n")
+	if needsStableCodeServer {
+		b.WriteString("  outputs = { self, nixpkgs, nixpkgs-stable }:\n")
+	} else {
+		b.WriteString("  outputs = { self, nixpkgs }:\n")
+	}
 	b.WriteString("    let\n")
 	b.WriteString("      system = \"x86_64-linux\";\n")
 	b.WriteString("      pkgs = import nixpkgs {\n")
 	b.WriteString("        inherit system;\n")
 	fmt.Fprintf(&b, "        config.allowUnfree = %t;\n", c.AllowUnfree)
 	b.WriteString("      };\n")
+	if needsStableCodeServer {
+		b.WriteString("      pkgsStable = import nixpkgs-stable {\n")
+		b.WriteString("        inherit system;\n")
+		fmt.Fprintf(&b, "        config.allowUnfree = %t;\n", c.AllowUnfree)
+		b.WriteString("      };\n")
+	}
 	b.WriteString("    in {\n")
 	b.WriteString("      packages.${system}.default = pkgs.buildEnv {\n")
 	b.WriteString("        name = \"devdeck-nix-env\";\n")
 	b.WriteString("        paths = with pkgs; [\n")
 	for _, p := range pkgs {
-		fmt.Fprintf(&b, "          %s\n", p)
+		if p == "code-server" && needsStableCodeServer {
+			b.WriteString("          pkgsStable.code-server\n")
+		} else {
+			fmt.Fprintf(&b, "          %s\n", p)
+		}
 	}
 	b.WriteString("        ];\n")
 	b.WriteString("        ignoreCollisions = true;\n")
 	b.WriteString("      };\n")
 	if strings.TrimSpace(c.CustomNix) != "" {
-		b.WriteString("\n      # Custom snippet\n")
+		b.WriteString("\n      # Custom notes / snippet\n")
 		for _, line := range strings.Split(strings.TrimRight(c.CustomNix, "\n"), "\n") {
 			fmt.Fprintf(&b, "      # %s\n", line)
 		}
@@ -448,6 +502,21 @@ func NormalizeConfig(c NixConfig) NixConfig {
 	}
 	if c.AppMeta == nil {
 		c.AppMeta = map[string]AppMeta{}
+	}
+	for _, p := range c.NixPackages {
+		if port, isWeb := defaultWebPorts[p]; isWeb {
+			meta := c.AppMeta[p]
+			if meta.Mode == "" {
+				meta.Mode = "web"
+			}
+			if meta.Mode == "web" && meta.Port <= 0 {
+				meta.Port = port
+			}
+			if strings.TrimSpace(meta.Cmd) == "" {
+				meta.Cmd = defaultAppCmds[p]
+			}
+			c.AppMeta[p] = meta
+		}
 	}
 	if strings.TrimSpace(c.AgyDaemon.InstanceName) == "" {
 		c.AgyDaemon.InstanceName = "devdeck-nix-agy"

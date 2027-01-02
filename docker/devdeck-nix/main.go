@@ -23,7 +23,7 @@ import (
 //go:embed web/*
 var webFS embed.FS
 
-var appVersion = "0.1.5"
+var appVersion = "0.1.6"
 
 func main() {
 	port := envOr("PORT", "7691")
@@ -154,6 +154,23 @@ func main() {
 		})
 	})
 
+	mux.HandleFunc("GET /api/apps/{name}/logs", func(w http.ResponseWriter, req *http.Request) {
+		name := req.PathValue("name")
+		if name == "" || strings.ContainsAny(name, "/\\..") {
+			writeErr(w, http.StatusBadRequest, fmt.Errorf("invalid app name"))
+			return
+		}
+		content, err := webMgr.ReadLog(name, 200)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"name": name,
+			"log":  content,
+		})
+	})
+
 	mux.HandleFunc("GET /api/system", func(w http.ResponseWriter, req *http.Request) {
 		detail, err := s.Get()
 		if err != nil {
@@ -204,6 +221,19 @@ func main() {
 		writeJSON(w, http.StatusAccepted, detail)
 	})
 
+	mux.HandleFunc("POST /api/system/cancel", func(w http.ResponseWriter, req *http.Request) {
+		canceled := r.Cancel()
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "canceled": canceled})
+	})
+
+	mux.HandleFunc("POST /api/system/update-lock", func(w http.ResponseWriter, req *http.Request) {
+		if err := r.UpdateLock(); err != nil {
+			writeErr(w, http.StatusConflict, err)
+			return
+		}
+		writeJSON(w, http.StatusAccepted, map[string]any{"ok": true})
+	})
+
 	mux.HandleFunc("GET /api/system/generations", func(w http.ResponseWriter, req *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"generations": r.ListGenerations(),
@@ -211,7 +241,11 @@ func main() {
 	})
 
 	mux.HandleFunc("POST /api/system/rollback", func(w http.ResponseWriter, req *http.Request) {
-		gen, err := r.Rollback()
+		var body struct {
+			Generation string `json:"generation"`
+		}
+		_ = json.NewDecoder(req.Body).Decode(&body)
+		gen, err := r.Rollback(body.Generation)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return

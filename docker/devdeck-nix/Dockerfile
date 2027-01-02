@@ -3,7 +3,8 @@ RUN apk add --no-cache curl tar
 WORKDIR /src
 COPY go.mod ./
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -o /out/devdeck-nix . && \
+RUN CGO_ENABLED=0 GOOS=linux go test ./... && \
+    CGO_ENABLED=0 GOOS=linux go build -o /out/devdeck-nix . && \
     mkdir -p /out/novnc && \
     curl -fsSL "https://github.com/novnc/noVNC/archive/refs/tags/v1.5.0.tar.gz" \
       | tar -xz -C /out/novnc --strip-components=1 && \

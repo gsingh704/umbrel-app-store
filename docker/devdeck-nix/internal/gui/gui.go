@@ -132,13 +132,6 @@ BIN="${CMD%%%% *}"
 ARGS=""
 if [ "$CMD" != "$BIN" ]; then ARGS="${CMD#* }"; fi
 
-if ! command -v "$BIN" >/dev/null 2>&1; then
-  if command -v pacman >/dev/null 2>&1 && pacman -Q "$PKG" >/dev/null 2>&1; then
-    REAL="$(pacman -Ql "$PKG" 2>/dev/null | awk '{print $2}' | grep -E '^/usr/(local/)?bin/.+' | head -n 1)"
-    if [ -n "$REAL" ]; then BIN="$REAL"; fi
-  fi
-fi
-
 # Auto-add --no-sandbox for Electron / Chromium apps inside containers
 EXTRA=""
 REALPATH="$(command -v "$BIN" 2>/dev/null || echo "$BIN")"
@@ -183,7 +176,7 @@ func (m *Manager) ServeStatic(w http.ResponseWriter, r *http.Request) {
 	if !m.Available() {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusServiceUnavailable)
-		fmt.Fprint(w, `<!doctype html><html><body style="background:#0b0b0d;color:#f4f4f5;font-family:monospace;padding:32px"><h2>GUI desktop unavailable</h2><p>Run DevDeck inside its Arch container (with Xvfb, openbox, x11vnc, and noVNC) to open GUI apps in the browser.</p></body></html>`)
+		fmt.Fprint(w, `<!doctype html><html><body style="background:#0b0b0d;color:#f4f4f5;font-family:monospace;padding:32px"><h2>GUI desktop unavailable</h2><p>Run DevDeck Nix inside its container (with Xvfb, openbox, x11vnc, and noVNC) to open GUI apps in the browser.</p></body></html>`)
 		return
 	}
 	if err := m.EnsureDesktop(); err != nil {

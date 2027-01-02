@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>DevDeck Nix</title>
-  <link rel="stylesheet" href="styles.css?v=015" />
+  <link rel="stylesheet" href="styles.css?v=016" />
 </head>
 <body>
   <div class="desktop">
@@ -36,7 +36,7 @@
         <span class="dirty-dot hidden" id="dirtyBadge" title="flake.nix changed since last rebuild">
           <span>unsaved build</span>
         </span>
-        <button class="icon-btn" id="btnPower" title="Start / Stop container">
+        <button class="icon-btn" id="btnPower" title="Start / Stop workspace">
           <i data-lucide="play"></i>
         </button>
         <button class="btn btn-primary btn-sm" id="btnTopRebuild">
@@ -47,12 +47,26 @@
     </header>
 
     <main class="stage">
-      <!-- HOME: Umbrel-style Arch App Grid -->
+      <!-- HOME: Umbrel-style Nix App Grid -->
       <section class="view active" id="view-home">
         <div class="home-wrap">
           <div class="home-meta">
             <h1 id="homeTitle">DevDeck Nix</h1>
             <div class="home-specs" id="homeSpecs"></div>
+          </div>
+
+          <div class="error-banner hidden" id="homeErrorBanner" role="alert">
+            <div class="error-banner-body">
+              <div class="error-banner-title">
+                <i data-lucide="alert-triangle"></i>
+                <span>Last Nix rebuild failed</span>
+              </div>
+              <code class="error-banner-detail" id="homeErrorDetail"></code>
+            </div>
+            <div class="error-banner-actions">
+              <button class="btn btn-secondary btn-sm" id="btnErrorLogs" type="button">View logs</button>
+              <button class="btn btn-ghost btn-sm" id="btnErrorConfig" type="button">Nix Config</button>
+            </div>
           </div>
 
           <div class="app-grid" id="appGrid"></div>
@@ -68,7 +82,7 @@
           <div class="home-foot-bar">
             <div class="engine-note" id="engineNote">
               <span class="dot"></span>
-              <span id="engineText">mock docker</span>
+              <span id="engineText">preview mode</span>
             </div>
             <div class="foot-actions">
               <a class="link-btn" href="gui/" target="_blank" rel="noopener">
@@ -88,7 +102,7 @@
         </div>
       </section>
 
-      <!-- APP STORE: Curated Marketplace (default) + Live pacman/AUR Search -->
+      <!-- APP STORE: Curated Marketplace + Live nixpkgs Search -->
       <section class="view" id="view-store">
         <div class="store-wrap">
           <div class="store-head store-head-row">
@@ -107,13 +121,12 @@
             <div class="toolbar">
               <div class="search-box">
                 <i data-lucide="search"></i>
-                <input type="search" id="curatedFilterInput" class="input" placeholder="Filter curated tools (e.g. file manager, yazi, ai, git, sql, gui)" />
+                <input type="search" id="curatedFilterInput" class="input" placeholder="Filter curated tools (e.g. code-server, yazi, ai, git, sql, web)" />
               </div>
               <div class="seg-group" id="curatedKindFilters">
                 <button class="seg active" data-kind="all">all</button>
                 <button class="seg" data-kind="tui">tui</button>
                 <button class="seg" data-kind="cli">cli</button>
-                <button class="seg" data-kind="gui">gui</button>
                 <button class="seg" data-kind="web">web</button>
               </div>
             </div>
@@ -121,7 +134,7 @@
             <div class="curated-grid" id="curatedGrid"></div>
           </div>
 
-          <!-- Search All (Live pacman + AUR) Mode -->
+          <!-- Search All (Live nixpkgs) Mode -->
           <div id="searchAllSection" class="hidden">
             <div class="toolbar">
               <div class="search-box">
@@ -142,7 +155,7 @@
         </div>
       </section>
 
-      <!-- DOCKERFILE: Single System Settings + Live Preview -->
+      <!-- NIX CONFIG: Declarative Settings + Generations + Live Flake Preview -->
       <section class="view" id="view-dockerfile">
         <div class="df-head">
           <div>
@@ -163,7 +176,7 @@
         </div>
 
         <div class="split">
-          <!-- Left: Editable defaults -->
+          <!-- Left: Editable Nix settings -->
           <div class="settings-col">
             <div class="panel pad">
               <div class="panel-head">
@@ -181,50 +194,59 @@
                   <button class="btn btn-secondary btn-sm" id="btnEdAddPac"><i data-lucide="plus"></i></button>
                 </div>
               </div>
-              <div class="pkg-group hidden">
-                <span class="group-label">aur</span>
-                <div class="chips" id="edAurChips"></div>
-                <div class="inline-add">
-                  <input type="text" id="edAurInput" class="input mono" placeholder="Add AUR pkg (e.g. lazygit-git)" />
-                  <button class="btn btn-secondary btn-sm" id="btnEdAddAur"><i data-lucide="plus"></i></button>
-                </div>
+            </div>
+
+            <div class="panel pad">
+              <div class="panel-head">
+                <h2>Generations</h2>
+                <button class="link-btn" id="btnRefreshGens" type="button">
+                  <i data-lucide="refresh-cw"></i>
+                  <span>Refresh</span>
+                </button>
+              </div>
+              <div id="generationsList" class="gen-list">
+                <div class="muted">No generations built yet.</div>
               </div>
             </div>
 
             <div class="panel pad">
-              <h2>Image &amp; desktop</h2>
-              <div class="row-2">
-                <label class="field">
-                  <span>Nixpkgs channel</span>
-                  <input type="text" id="cfgBaseImage" class="input mono" placeholder="github:NixOS/nixpkgs/nixpkgs-unstable" />
-                </label>
-                <label class="field">
-                  <span>Single port</span>
-                  <input type="number" id="cfgPort" class="input mono" min="1" max="65535" />
-                </label>
-              </div>
+              <h2>Channel &amp; workspace</h2>
+              <label class="field">
+                <span>Channel preset</span>
+                <select id="cfgChannelPreset" class="input mono">
+                  <option value="github:NixOS/nixpkgs/nixpkgs-unstable">nixpkgs-unstable (rolling, fastest updates)</option>
+                  <option value="github:NixOS/nixpkgs/nixos-unstable">nixos-unstable (Hydra tested)</option>
+                  <option value="github:NixOS/nixpkgs/nixos-26.05">nixos-26.05 (stable, best binary cache)</option>
+                  <option value="custom">Custom flake URL…</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Nixpkgs flake URL</span>
+                <input type="text" id="cfgBaseImage" class="input mono" placeholder="github:NixOS/nixpkgs/nixpkgs-unstable" />
+              </label>
               <div class="row-2">
                 <label class="field">
                   <span>System name</span>
                   <input type="text" id="cfgName" class="input" />
                 </label>
                 <label class="field">
-                  <span>Workdir</span>
-                  <input type="text" id="cfgWorkdir" class="input mono" />
+                  <span>Single port</span>
+                  <input type="number" id="cfgPort" class="input mono" min="1" max="65535" />
                 </label>
               </div>
+              <label class="field">
+                <span>Workdir</span>
+                <input type="text" id="cfgWorkdir" class="input mono" />
+              </label>
               <label class="check-row">
                 <input type="checkbox" id="cfgSharedHome" />
                 <span>Mount shared <code>/Home/Dev</code> into container home</span>
               </label>
               <label class="check-row">
-                <input type="checkbox" id="cfgCleanCache" />
-                <span>Keep persistent <code>/nix</code> store across updates</span>
-              </label>
-              <label class="check-row">
                 <input type="checkbox" id="cfgChaoticAur" />
                 <span>Allow <strong>unfree</strong> packages (<code>config.allowUnfree = true</code>)</span>
               </label>
+              <p class="modal-hint">When <code>code-server</code> is installed on an unstable channel, DevDeck automatically pulls it from <code>nixos-26.05</code> so it downloads from <code>cache.nixos.org</code> instead of compiling VS Code from source.</p>
             </div>
 
             <div class="panel pad">
@@ -257,26 +279,6 @@
                   <input type="text" id="cfgTimezone" class="input mono" />
                 </label>
               </div>
-              <label class="field">
-                <span>Locale</span>
-                <input type="text" id="cfgLocale" class="input mono" />
-              </label>
-              <label class="check-row">
-                <input type="checkbox" id="cfgSudo" />
-                <span>Passwordless <code>sudo</code></span>
-              </label>
-            </div>
-
-            <div class="panel pad">
-              <h2>Web terminal (ttyd)</h2>
-              <label class="check-row">
-                <input type="checkbox" id="cfgEnableTtyd" />
-                <span>Expose web terminal on single port</span>
-              </label>
-              <label class="field">
-                <span>Window title</span>
-                <input type="text" id="cfgTtydTitle" class="input" />
-              </label>
             </div>
 
             <div class="panel pad">
@@ -288,8 +290,8 @@
             </div>
 
             <div class="panel pad">
-              <h2>Custom RUN commands</h2>
-              <textarea id="cfgCustomRun" class="mini-code" rows="3" spellcheck="false" placeholder="e.g. curl -fsSL https://mise.run | sh"></textarea>
+              <h2>Custom Nix notes</h2>
+              <textarea id="cfgCustomNix" class="mini-code" rows="3" spellcheck="false" placeholder="# Optional notes included as comments in flake.nix"></textarea>
             </div>
           </div>
 
@@ -299,21 +301,22 @@
               <div class="preview-bar">
                 <div class="preview-tabs">
                   <button class="ptab active" data-file="flakeNix">flake.nix</button>
-                  <button class="ptab" data-file="dockerfile">Dockerfile (export)</button>
+                  <button class="ptab" data-file="dockerfile">Dockerfile</button>
                   <button class="ptab" data-file="compose">compose.yaml</button>
                   <button class="ptab" data-file="env">.env</button>
                 </div>
                 <div class="preview-actions">
-                  <a class="btn ghost sm" href="api/export/flake.nix" download="flake.nix" title="Download flake.nix">flake.nix ↓</a>
-                  <a class="btn ghost sm" href="api/export/dockerfile" download="Dockerfile" title="Export standalone Dockerfile">Dockerfile ↓</a>
-                  <a class="btn ghost sm" href="api/export/compose.yaml" download="compose.yaml" title="Download compose.yaml">compose ↓</a>
-                  <button class="btn ghost sm" type="button" id="btnNixRollback" title="Roll back to previous Nix generation">Rollback</button>
-                  <button class="btn ghost sm" type="button" id="btnNixGC" title="Run nix-collect-garbage --delete-older-than 7d">GC</button>
+                  <a class="btn btn-ghost btn-sm" href="api/export/flake.nix" download="flake.nix" title="Download flake.nix">flake.nix ↓</a>
+                  <a class="btn btn-ghost btn-sm" href="api/export/dockerfile" download="Dockerfile" title="Export standalone Dockerfile">Dockerfile ↓</a>
+                  <a class="btn btn-ghost btn-sm" href="api/export/compose.yaml" download="compose.yaml" title="Download compose.yaml">compose ↓</a>
+                  <button class="btn btn-ghost btn-sm" type="button" id="btnNixUpdateLock" title="Update flake.lock to latest channel commits">Update lock</button>
+                  <button class="btn btn-ghost btn-sm" type="button" id="btnNixRollback" title="Roll back to previous Nix generation">Rollback</button>
+                  <button class="btn btn-ghost btn-sm" type="button" id="btnNixGC" title="Run nix-collect-garbage --delete-older-than 7d">GC</button>
                   <label class="manual-toggle">
                     <input type="checkbox" id="chkManualEdit" />
                     <span>manual edit</span>
                   </label>
-                  <button class="icon-btn" id="btnCopyActiveFile" title="Copy file">
+                  <button class="icon-btn" id="btnCopyActiveFile" title="Copy active file">
                     <i data-lucide="copy"></i>
                   </button>
                 </div>
@@ -329,7 +332,7 @@
     </main>
   </div>
 
-  <!-- App Detail Modal (clicking a Home tile) -->
+  <!-- App Detail Modal (clicking gear on a Home tile) -->
   <div class="backdrop hidden" id="appModal" role="dialog" aria-modal="true">
     <div class="modal">
       <div class="modal-head">
@@ -347,7 +350,7 @@
         <select id="appModalMode" class="input">
           <option value="terminal">Terminal app (runs in ttyd tab)</option>
           <option value="gui">GUI app (opens in noVNC desktop tab)</option>
-          <option value="web">Web app (opens its own port in a new tab)</option>
+          <option value="web">Web app (reverse-proxied on DevDeck Nix port)</option>
         </select>
       </div>
       <div class="row-2">
@@ -356,8 +359,8 @@
           <input type="text" id="appModalCmdInput" class="input mono" placeholder="nvim" />
         </label>
         <label class="field" id="appModalPortWrap">
-          <span>Port</span>
-          <input type="number" id="appModalPort" class="input mono" placeholder="7701" min="1" max="65535" />
+          <span>Internal port</span>
+          <input type="number" id="appModalPort" class="input mono" placeholder="8080" min="1" max="65535" />
         </label>
       </div>
       <label class="check-row">
@@ -413,16 +416,16 @@
           </div>
           <label class="check-row">
             <input type="checkbox" id="agyDaemonEnabled" />
-            <span>Auto-start daemon when DevDeck boots (no tab needed)</span>
+            <span>Auto-start daemon when DevDeck Nix boots (no tab needed)</span>
           </label>
           <label class="field">
             <span>Instance name</span>
             <input type="text" id="agyDaemonName" class="input mono" placeholder="devdeck-nix-agy" />
           </label>
           <div class="daemon-controls">
-            <button class="btn ghost sm" type="button" id="btnAgyDaemonStart">Start</button>
-            <button class="btn ghost sm" type="button" id="btnAgyDaemonRestart">Restart</button>
-            <button class="btn ghost sm" type="button" id="btnAgyDaemonStop">Stop</button>
+            <button class="btn btn-ghost btn-sm" type="button" id="btnAgyDaemonStart">Start</button>
+            <button class="btn btn-ghost btn-sm" type="button" id="btnAgyDaemonRestart">Restart</button>
+            <button class="btn btn-ghost btn-sm" type="button" id="btnAgyDaemonStop">Stop</button>
           </div>
           <p class="modal-hint" id="agyDaemonMeta"></p>
         </div>
@@ -450,7 +453,11 @@
           <i data-lucide="trash-2"></i>
           <span>Remove</span>
         </button>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        <div class="modal-foot-actions">
+          <button class="btn btn-ghost btn-sm hidden" id="btnAppLogs" type="button" title="View runtime log for this web app">
+            <i data-lucide="file-text"></i>
+            <span>Log</span>
+          </button>
           <button class="btn btn-ghost btn-sm" id="btnRestartApp" title="Stop running session so next Open uses new settings">
             <i data-lucide="rotate-cw"></i>
             <span>Restart</span>
@@ -473,10 +480,11 @@
     <div class="log-head">
       <div class="log-title">
         <i data-lucide="terminal"></i>
-        <span>Build &amp; system logs</span>
+        <span id="logDrawerTitle">Build &amp; system logs</span>
         <span class="status-badge hidden" id="logStatusBadge"></span>
       </div>
       <div class="log-actions">
+        <button class="btn btn-danger btn-sm hidden" id="btnCancelBuild" type="button">Cancel</button>
         <button class="link-btn" id="btnClearLogs">Clear</button>
         <button class="icon-btn" id="btnCloseLogs" aria-label="Close"><i data-lucide="x"></i></button>
       </div>
@@ -486,7 +494,7 @@
 
   <div class="toast hidden" id="toast" role="status"></div>
   <script src="vendor/lucide.min.js"></script>
-  <script src="catalog.js?v=0212"></script>
-  <script src="app.js?v=014"></script>
+  <script src="catalog.js?v=016"></script>
+  <script src="app.js?v=016"></script>
 </body>
 </html>

@@ -30,8 +30,9 @@ const state = {
   storeMode: "curated",
   curatedCategory: "All",
   curatedKind: "all",
-  pkgSource: "all",
+  pkgSource: "nixpkgs",
   pkgResults: [],
+  generations: [],
   selectedApp: null,
   modalEnvVars: [],
   logSource: null,
@@ -129,7 +130,7 @@ function setView(view) {
     if (!$("pkgResults").innerHTML.trim()) renderPkgEmpty();
     if (state.storeMode === "all") $("pkgSearchInput").focus();
   } else if (view === "dockerfile") {
-    runLint();
+    loadGenerations();
   }
 }
 
@@ -177,7 +178,10 @@ function renderChrome() {
 
   const powerBtn = $("btnPower");
   powerBtn.innerHTML = `<i data-lucide="${sys.status === "running" ? "square" : "play"}"></i>`;
-  powerBtn.title = sys.status === "running" ? "Stop container" : "Start container";
+  powerBtn.title = sys.status === "running" ? "Stop workspace" : "Start workspace";
+
+  const cancelBtn = $("btnCancelBuild");
+  if (cancelBtn) cancelBtn.classList.toggle("hidden", sys.status !== "building");
 
   const note = $("engineNote");
   note.classList.toggle("live", h && !h.mockMode);
@@ -253,7 +257,7 @@ function appIconHTML(name, fallbackLucide = "package") {
   if (!BUNDLED_ICONS.has(resolved)) {
     return `<i data-lucide="${luc}"></i>`;
   }
-  return `<img class="app-logo" src="api/apps/${encodeURIComponent(resolved)}/icon?v=015" alt="${safe}" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-block'" /><i data-lucide="${luc}" style="display:none"></i>`;
+  return `<img class="app-logo" src="api/apps/${encodeURIComponent(resolved)}/icon?v=016" alt="${safe}" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-block'" /><i data-lucide="${luc}" style="display:none"></i>`;
 }
 
 function renderHome() {
@@ -274,14 +278,25 @@ function renderHome() {
   const lastSync = state.system?.lastBuildAt
     ? `<span class="spec-chip">synced ${new Date(state.system.lastBuildAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>`
     : "";
+  const activeGen = state.system?.activeGeneration
+    ? `<span class="spec-chip gen">${escapeHtml(state.system.activeGeneration)}</span>`
+    : `<span class="spec-chip err">no generation built</span>`;
   $("homeSpecs").innerHTML = [
     `<span class="spec-chip">${escapeHtml(c.baseImage)}</span>`,
     `<span class="spec-chip">:${c.port}</span>`,
     `<span class="spec-chip">${escapeHtml(c.username)} (${c.uid}:${c.gid})</span>`,
     `<span class="spec-chip">${c.sharedHome ? "/Home/Dev shared" : "isolated home"}</span>`,
+    activeGen,
     `<span class="spec-chip">${pinned.length} apps · ${hiddenCount} system pkgs</span>`,
     lastSync,
   ].filter(Boolean).join("");
+
+  const errBanner = $("homeErrorBanner");
+  if (errBanner) {
+    const showErr = state.system?.status === "error" && !!state.system?.lastError;
+    errBanner.classList.toggle("hidden", !showErr);
+    if (showErr) $("homeErrorDetail").textContent = state.system.lastError;
+  }
 
   const catalogMap = new Map((window.DEVDECK_CATALOG || []).map((x) => [x.name, x]));
   $("appGrid").innerHTML = pinned.map((app) => {
@@ -478,6 +493,7 @@ function openAppModal(name, source) {
 
   const activeSet = new Set(state.health?.activeApps || []);
   $("btnRestartApp").classList.toggle("hidden", mode === "gui");
+  $("btnAppLogs").classList.toggle("hidden", mode !== "web");
   $("btnRestartApp").title = activeSet.has(name)
     ? `Stop active ${name} session so next Open applies new settings`
     : `Restart ${name} session`;
@@ -494,27 +510,30 @@ function closeAppModal() {
   state.modalEnvVars = [];
 }
 
+const CHANNEL_PRESETS = [
+  "github:NixOS/nixpkgs/nixpkgs-unstable",
+  "github:NixOS/nixpkgs/nixos-unstable",
+  "github:NixOS/nixpkgs/nixos-26.05",
+];
+
 // Form <-> Live Preview
 function populateForm() {
   const c = state.draftConfig;
   if (!c) return;
+  const ch = c.baseImage || c.channel || "github:NixOS/nixpkgs/nixpkgs-unstable";
   $("cfgName").value = c.name || "DevDeck Nix";
-  $("cfgBaseImage").value = c.baseImage || "github:NixOS/nixpkgs/nixpkgs-unstable";
-  $("cfgPort").value = c.port || 7701;
+  $("cfgBaseImage").value = ch;
+  $("cfgChannelPreset").value = CHANNEL_PRESETS.includes(ch) ? ch : "custom";
+  $("cfgPort").value = c.port || 7691;
   $("cfgWorkdir").value = c.workdir || "/home/coder";
   $("cfgSharedHome").checked = !!c.sharedHome;
-  $("cfgCleanCache").checked = c.cleanCache !== false;
   $("cfgChaoticAur").checked = c.useChaoticAur !== false;
   $("cfgUsername").value = c.username || "coder";
   $("cfgUID").value = c.uid || 1000;
   $("cfgGID").value = c.gid || 1000;
   $("cfgShell").value = c.shell || "/bin/bash";
   $("cfgTimezone").value = c.timezone || "UTC";
-  $("cfgLocale").value = c.locale || "C.UTF-8";
-  $("cfgSudo").checked = c.passwordlessSudo !== false;
-  $("cfgEnableTtyd").checked = c.enableTtyd !== false;
-  $("cfgTtydTitle").value = c.ttydTitle || "DevDeck";
-  $("cfgCustomRun").value = c.customRun || "";
+  $("cfgCustomNix").value = c.customNix || "";
   renderConfigPackages();
   renderEnvRows();
 }
@@ -524,21 +543,52 @@ function readForm() {
   if (!c) return;
   c.name = $("cfgName").value.trim() || "DevDeck Nix";
   c.baseImage = $("cfgBaseImage").value.trim() || "github:NixOS/nixpkgs/nixpkgs-unstable";
-  c.port = parseInt($("cfgPort").value, 10) || 7701;
+  c.port = parseInt($("cfgPort").value, 10) || 7691;
   c.workdir = $("cfgWorkdir").value.trim() || "/home/coder";
   c.sharedHome = $("cfgSharedHome").checked;
-  c.cleanCache = $("cfgCleanCache").checked;
   c.useChaoticAur = $("cfgChaoticAur").checked;
   c.username = $("cfgUsername").value.trim() || "coder";
   c.uid = parseInt($("cfgUID").value, 10) || 1000;
   c.gid = parseInt($("cfgGID").value, 10) || 1000;
   c.shell = $("cfgShell").value;
   c.timezone = $("cfgTimezone").value.trim() || "UTC";
-  c.locale = $("cfgLocale").value.trim() || "C.UTF-8";
-  c.passwordlessSudo = $("cfgSudo").checked;
-  c.enableTtyd = $("cfgEnableTtyd").checked;
-  c.ttydTitle = $("cfgTtydTitle").value;
-  c.customRun = $("cfgCustomRun").value;
+  c.customNix = $("cfgCustomNix").value;
+}
+
+async function loadGenerations() {
+  const el = $("generationsList");
+  if (!el) return;
+  try {
+    const data = await api("/api/system/generations");
+    state.generations = data.generations || [];
+    if (!state.generations.length) {
+      el.innerHTML = `<div class="muted">No generations built yet. Click Rebuild to create the first generation.</div>`;
+      return;
+    }
+    el.innerHTML = state.generations.map((g) => `
+      <div class="gen-row ${g.active ? "active" : ""}">
+        <span class="gen-name">${escapeHtml(g.name)}</span>
+        ${g.active
+          ? `<span class="gen-badge">active</span>`
+          : `<button class="btn btn-ghost btn-sm" type="button" onclick="activateGeneration('${escapeHtml(g.name)}')">Activate</button>`}
+      </div>`).join("");
+  } catch (err) {
+    el.innerHTML = `<div class="muted">Failed to load generations: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function activateGeneration(name) {
+  try {
+    const res = await api("/api/system/rollback", {
+      method: "POST",
+      body: JSON.stringify({ generation: name }),
+    });
+    toast(`Switched active profile -> ${res.generation}`);
+    await loadSystem(true);
+    await loadGenerations();
+  } catch (err) {
+    toast(`Rollback failed: ${err.message}`, 4000);
+  }
 }
 
 function renderConfigPackages() {
@@ -548,9 +598,6 @@ function renderConfigPackages() {
   const aur = c.aurPackages || [];
   $("edPacChips").innerHTML = pac.length
     ? pac.map((p, i) => `<span class="chip">${escapeHtml(p)}<button type="button" onclick="removeCfgPkg('pacman',${i})" aria-label="Remove"><i data-lucide="x"></i></button></span>`).join("")
-    : `<span class="muted">none</span>`;
-  $("edAurChips").innerHTML = aur.length
-    ? aur.map((p, i) => `<span class="chip aur">${escapeHtml(p)}<button type="button" onclick="removeCfgPkg('aur',${i})" aria-label="Remove"><i data-lucide="x"></i></button></span>`).join("")
     : `<span class="muted">none</span>`;
   renderIcons();
 }
@@ -661,7 +708,7 @@ function renderCuratedGrid() {
   });
 
   if (!filtered.length) {
-    grid.innerHTML = `<div class="panel empty-cell" style="grid-column:1/-1">No curated tools match. Switch to <strong>Search All</strong> to query every Arch &amp; AUR package.</div>`;
+    grid.innerHTML = `<div class="panel empty-cell" style="grid-column:1/-1">No curated tools match. Switch to <strong>Search All</strong> to query nixpkgs.</div>`;
     return;
   }
 
@@ -796,16 +843,16 @@ async function togglePower() {
   toast(act === "start" ? "Started" : "Stopped");
 }
 
-// App Store search (real Arch repos + AUR)
+// App Store search (nixpkgs)
 function renderPkgEmpty() {
-  $("pkgResults").innerHTML = `<div class="empty-cell">Try searching: <code>neovim</code>, <code>lazygit</code>, <code>fzf</code>, <code>go</code>, <code>python</code>, <code>btop</code>, <code>yay-bin</code></div>`;
+  $("pkgResults").innerHTML = `<div class="empty-cell">Try searching: <code>neovim</code>, <code>lazygit</code>, <code>fzf</code>, <code>go</code>, <code>python3</code>, <code>btop</code>, <code>code-server</code></div>`;
 }
 
 async function searchPackages() {
   const q = $("pkgSearchInput").value.trim();
   if (q.length < 2) {
     state.pkgResults = [];
-    $("pkgStatusLine").textContent = "Type at least 2 characters to search official Arch repos and AUR.";
+    $("pkgStatusLine").textContent = "Type at least 2 characters to search nixpkgs.";
     renderPkgEmpty();
     return;
   }
@@ -882,7 +929,8 @@ function connectLogs() {
           state._justFinished = true;
           clearTimeout(state._doneTimer);
           state._doneTimer = setTimeout(() => { state._justFinished = false; renderChrome(); }, 2800);
-          toast(state.health?.mockMode ? "Preview sync complete" : "Arch sync complete");
+          toast(state.health?.mockMode ? "Preview sync complete" : "Nix rebuild complete");
+          loadGenerations();
           renderHome();
         } else if (wasBuilding && snap.status === "error") {
           toast("Rebuild failed — check logs");
@@ -940,7 +988,32 @@ $("btnTopRebuild").addEventListener("click", rebuildSystem);
 $("btnSaveAndRebuild").addEventListener("click", rebuildSystem);
 $("btnSaveSystem").addEventListener("click", () => saveSystem(false));
 $("btnPower").addEventListener("click", togglePower);
-$("btnHomeOpenLogs").addEventListener("click", () => { $("logSheet").classList.remove("hidden"); connectLogs(); });
+$("btnHomeOpenLogs").addEventListener("click", () => { $("logDrawerTitle").textContent = "Build & system logs"; $("logSheet").classList.remove("hidden"); connectLogs(); });
+$("btnErrorLogs").addEventListener("click", () => { $("logDrawerTitle").textContent = "Build & system logs"; $("logSheet").classList.remove("hidden"); connectLogs(); });
+$("btnErrorConfig").addEventListener("click", () => setView("dockerfile"));
+$("btnRefreshGens").addEventListener("click", loadGenerations);
+$("btnCancelBuild").addEventListener("click", async () => {
+  try {
+    const res = await api("/api/system/cancel", { method: "POST" });
+    toast(res.canceled ? "Canceling Nix build…" : "No active build to cancel");
+  } catch (err) {
+    toast(`Cancel failed: ${err.message}`);
+  }
+});
+$("btnAppLogs").addEventListener("click", async () => {
+  if (!state.selectedApp) return;
+  const { name } = state.selectedApp;
+  try {
+    const data = await api(`/api/apps/${encodeURIComponent(name)}/logs`);
+    if (state.logSource) { state.logSource.close(); state.logSource = null; }
+    clearInterval(connectLogs._poll);
+    $("logDrawerTitle").textContent = `${name} runtime log`;
+    $("logBody").textContent = data.log || `No log output yet for ${name}.`;
+    $("logSheet").classList.remove("hidden");
+  } catch (err) {
+    toast(`Failed to load log: ${err.message}`);
+  }
+});
 $("btnHomeEditDockerfile").addEventListener("click", () => setView("dockerfile"));
 $("btnGoStore").addEventListener("click", () => setView("store"));
 $("btnCloseLogs").addEventListener("click", () => $("logSheet").classList.add("hidden"));
@@ -1031,9 +1104,13 @@ $("btnEdAddPac").addEventListener("click", () => { addCfgPkg("pacman", $("edPacI
 $("edPacInput").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); addCfgPkg("pacman", $("edPacInput").value); $("edPacInput").value = ""; }
 });
-$("btnEdAddAur").addEventListener("click", () => { addCfgPkg("aur", $("edAurInput").value); $("edAurInput").value = ""; });
-$("edAurInput").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") { e.preventDefault(); addCfgPkg("aur", $("edAurInput").value); $("edAurInput").value = ""; }
+$("cfgChannelPreset").addEventListener("change", (e) => {
+  if (e.target.value !== "custom") {
+    $("cfgBaseImage").value = e.target.value;
+    readForm();
+    renderHome();
+    schedulePreview();
+  }
 });
 $("btnAddEnv").addEventListener("click", () => { state.draftConfig.envVars.push({ key: "", value: "" }); renderEnvRows(); });
 $("btnResetDefaults").addEventListener("click", async () => {
@@ -1046,13 +1123,19 @@ $("btnResetDefaults").addEventListener("click", async () => {
   toast("Reset settings to defaults (kept packages)");
 });
 [
-  "cfgName", "cfgBaseImage", "cfgPort", "cfgWorkdir", "cfgSharedHome", "cfgCleanCache", "cfgChaoticAur",
-  "cfgUsername", "cfgUID", "cfgGID", "cfgShell", "cfgTimezone", "cfgLocale",
-  "cfgSudo", "cfgEnableTtyd", "cfgTtydTitle", "cfgCustomRun",
+  "cfgName", "cfgBaseImage", "cfgPort", "cfgWorkdir", "cfgSharedHome", "cfgChaoticAur",
+  "cfgUsername", "cfgUID", "cfgGID", "cfgShell", "cfgTimezone", "cfgCustomNix",
 ].forEach((id) => {
   const el = $(id);
   const evt = el.type === "checkbox" || el.tagName === "SELECT" ? "change" : "input";
-  el.addEventListener(evt, () => { readForm(); renderHome(); schedulePreview(); });
+  el.addEventListener(evt, () => {
+    if (id === "cfgBaseImage") {
+      $("cfgChannelPreset").value = CHANNEL_PRESETS.includes(el.value.trim()) ? el.value.trim() : "custom";
+    }
+    readForm();
+    renderHome();
+    schedulePreview();
+  });
 });
 $("chkManualEdit").addEventListener("change", (e) => {
   state.manualEdit = e.target.checked;
@@ -1060,9 +1143,9 @@ $("chkManualEdit").addEventListener("change", (e) => {
   if (!state.manualEdit) updateLivePreview();
 });
 $("btnCopyActiveFile").addEventListener("click", async () => {
-  const map = { dockerfile: "previewDockerfile", compose: "previewCompose", env: "previewEnv" };
-  await navigator.clipboard.writeText($(map[state.activePreviewFile]).value);
-  toast(`Copied ${state.activePreviewFile}`);
+  const map = { flakeNix: "previewDockerfile", dockerfile: "previewDockerfile", compose: "previewCompose", env: "previewEnv" };
+  await navigator.clipboard.writeText($(map[state.activePreviewFile] || "previewDockerfile").value);
+  toast(`Copied ${state.activePreviewFile === "flakeNix" ? "flake.nix" : state.activePreviewFile}`);
 });
 $("previewDockerfile").addEventListener("input", () => {
   clearTimeout($("previewDockerfile")._t);
@@ -1070,7 +1153,7 @@ $("previewDockerfile").addEventListener("input", () => {
 });
 
 renderIcons();
-loadSystem(true).catch((err) => toast(`Connection error: ${err.message}`));
+loadSystem(true).then(() => loadGenerations()).catch((err) => toast(`Connection error: ${err.message}`));
 state.pollTimer = setInterval(() => {
   if (state.system?.status === "building") loadSystem(false);
 }, 1000);
@@ -1081,15 +1164,28 @@ document.addEventListener("click", async (e) => {
     try {
       const res = await api("/api/system/rollback", { method: "POST" });
       toast(`Rolled back to ${res.generation}`);
-      await loadSystem();
+      await loadSystem(true);
+      await loadGenerations();
     } catch (err) {
       toast(`Rollback failed: ${err.message}`, 4000);
     }
+  } else if (e.target.closest("#btnNixUpdateLock")) {
+    try {
+      $("logDrawerTitle").textContent = "Build & system logs";
+      $("logSheet").classList.remove("hidden");
+      await api("/api/system/update-lock", { method: "POST" });
+      toast("Updating flake.lock…");
+      connectLogs();
+    } catch (err) {
+      toast(`Update failed: ${err.message}`, 4000);
+    }
   } else if (e.target.closest("#btnNixGC")) {
     try {
+      $("logDrawerTitle").textContent = "Build & system logs";
+      $("logSheet").classList.remove("hidden");
       await api("/api/system/gc", { method: "POST" });
-      toast("Started Nix garbage collection (see Build logs)");
-      if (typeof openLogDrawer === "function") openLogDrawer();
+      toast("Started Nix garbage collection");
+      connectLogs();
     } catch (err) {
       toast(`GC failed: ${err.message}`, 4000);
     }

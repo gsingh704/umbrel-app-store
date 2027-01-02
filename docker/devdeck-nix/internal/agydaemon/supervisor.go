@@ -9,15 +9,21 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"devdeck/internal/runner"
 	"devdeck/internal/store"
 )
 
-const DefaultInstanceName = "devdeck-nix-agy"
+const (
+	DefaultInstanceName = "devdeck-nix-agy"
+	minRetryDelay       = 30 * time.Second
+	maxRetryDelay       = 5 * time.Minute
+)
 
 // Status describes the live state of the Antigravity CLI remote-control daemon.
 type Status struct {
@@ -27,28 +33,35 @@ type Status struct {
 	ActiveName   string `json:"activeName,omitempty"`
 	SignedIn     bool   `json:"signedIn"`
 	Account      string `json:"account,omitempty"`
+	PIDs         []int  `json:"pids,omitempty"`
 	Message      string `json:"message,omitempty"`
 	LastError    string `json:"lastError,omitempty"`
 	UpdatedAt    string `json:"updatedAt"`
 }
 
-// Supervisor manages the always-on `agy remote-control` daemon inside DevDeck.
+// Supervisor manages the always-on `agy remote-control` daemon inside DevDeck Nix.
+// Inside containers without systemd, `agy remote-control status` reports "inactive"
+// even when `agy remote-control serve` is running — so we also inspect /proc inside
+// this container's PID namespace and apply exponential backoff to prevent fork loops.
 type Supervisor struct {
 	store *store.Store
 	logs  *runner.LogHub
 
-	mu        sync.Mutex
-	lastError string
-	started   bool
-	cancel    context.CancelFunc
-	wakeCh    chan struct{}
+	mu         sync.Mutex
+	lastError  string
+	started    bool
+	cancel     context.CancelFunc
+	wakeCh     chan struct{}
+	retryDelay time.Duration
+	lastStart  time.Time
 }
 
 func New(s *store.Store, logs *runner.LogHub) *Supervisor {
 	return &Supervisor{
-		store:  s,
-		logs:   logs,
-		wakeCh: make(chan struct{}, 1),
+		store:      s,
+		logs:       logs,
+		wakeCh:     make(chan struct{}, 1),
+		retryDelay: minRetryDelay,
 	}
 }
 
@@ -98,12 +111,20 @@ func (sup *Supervisor) Reconcile() {
 func (sup *Supervisor) loop(ctx context.Context) {
 	sup.logf("supervisor started")
 	for {
-		delay := 30 * time.Second
+		delay := minRetryDelay
 		cfg := sup.currentConfig()
 		if cfg.Enabled {
-			if st := sup.reconcileOnce(ctx, cfg); st.State == "not_signed_in" || st.State == "missing" {
-				delay = 15 * time.Second
+			st := sup.reconcileOnce(ctx, cfg)
+			if st.State == "active" {
+				sup.resetBackoff()
+				delay = minRetryDelay
+			} else if st.State == "not_signed_in" || st.State == "missing" {
+				delay = 60 * time.Second
+			} else {
+				delay = sup.nextBackoff()
 			}
+		} else {
+			sup.resetBackoff()
 		}
 
 		timer := time.NewTimer(delay)
@@ -118,10 +139,38 @@ func (sup *Supervisor) loop(ctx context.Context) {
 	}
 }
 
+func (sup *Supervisor) nextBackoff() time.Duration {
+	sup.mu.Lock()
+	defer sup.mu.Unlock()
+	d := sup.retryDelay
+	if d < minRetryDelay {
+		d = minRetryDelay
+	}
+	next := d * 2
+	if next > maxRetryDelay {
+		next = maxRetryDelay
+	}
+	sup.retryDelay = next
+	return d
+}
+
+func (sup *Supervisor) resetBackoff() {
+	sup.mu.Lock()
+	sup.retryDelay = minRetryDelay
+	sup.mu.Unlock()
+}
+
 func (sup *Supervisor) reconcileOnce(ctx context.Context, cfg store.AgyDaemonConfig) Status {
 	name := sanitizeName(cfg.InstanceName)
 	st := sup.Status(ctx)
 	if st.State == "missing" || st.State == "not_signed_in" || st.State == "active" {
+		return st
+	}
+	// Extra guard: never launch again if a start occurred very recently.
+	sup.mu.Lock()
+	since := time.Since(sup.lastStart)
+	sup.mu.Unlock()
+	if since < minRetryDelay {
 		return st
 	}
 	sup.logf("starting daemon as %q...", name)
@@ -154,7 +203,7 @@ func (sup *Supervisor) getLastError() string {
 	return sup.lastError
 }
 
-// Status probes `agy` live and returns the current daemon status.
+// Status probes `agy` and the local container /proc table for running serve processes.
 func (sup *Supervisor) Status(ctx context.Context) Status {
 	cfg := sup.currentConfig()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -172,6 +221,12 @@ func (sup *Supervisor) Status(ctx context.Context) Status {
 		st.Message = "agy binary not found in PATH or ~/.local/bin"
 		return st
 	}
+
+	// Detect running `agy remote-control serve` processes in this container's PID namespace
+	// first — systemd-less containers cause `agy remote-control status` to falsely report
+	// "inactive" even while the daemon is alive and serving.
+	pids := findRunningServePIDs()
+	st.PIDs = pids
 
 	probeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -194,12 +249,18 @@ func (sup *Supervisor) Status(ctx context.Context) Status {
 	if st.Account == "" && account != "" {
 		st.Account = account
 	}
-	if active {
+
+	if active || len(pids) > 0 {
 		st.State = "active"
-		if st.ActiveName != "" {
-			st.Message = fmt.Sprintf("Running as %s", st.ActiveName)
+		if st.ActiveName == "" {
+			st.ActiveName = cfg.InstanceName
+		}
+		if len(pids) > 1 {
+			st.Message = fmt.Sprintf("Running as %s (%d processes — click Restart to deduplicate)", st.ActiveName, len(pids))
+		} else if len(pids) == 1 {
+			st.Message = fmt.Sprintf("Running as %s (pid %d)", st.ActiveName, pids[0])
 		} else {
-			st.Message = "Daemon active"
+			st.Message = fmt.Sprintf("Running as %s", st.ActiveName)
 		}
 	} else {
 		st.State = "stopped"
@@ -209,12 +270,18 @@ func (sup *Supervisor) Status(ctx context.Context) Status {
 }
 
 // Start registers and starts the remote-control daemon with the given exact instance name.
+// It refuses to spawn a duplicate if an `agy remote-control serve` process is already alive.
 func (sup *Supervisor) Start(ctx context.Context, name string) (Status, error) {
 	cfg := sup.currentConfig()
 	if strings.TrimSpace(name) == "" {
 		name = cfg.InstanceName
 	}
 	name = sanitizeName(name)
+
+	if pids := findRunningServePIDs(); len(pids) > 0 {
+		sup.setLastError("")
+		return sup.Status(ctx), nil
+	}
 
 	agyBin := findAgyBinary()
 	if agyBin == "" {
@@ -232,6 +299,10 @@ func (sup *Supervisor) Start(ctx context.Context, name string) (Status, error) {
 		return sup.Status(ctx), err
 	}
 
+	sup.mu.Lock()
+	sup.lastStart = time.Now()
+	sup.mu.Unlock()
+
 	startCtx, cancelStart := context.WithTimeout(ctx, 30*time.Second)
 	defer cancelStart()
 	out, err := runCmd(startCtx, agyBin, "remote-control", "start", "--name", name)
@@ -241,11 +312,13 @@ func (sup *Supervisor) Start(ctx context.Context, name string) (Status, error) {
 		return sup.Status(ctx), fmt.Errorf("agy remote-control start failed: %s", msg)
 	}
 	sup.setLastError("")
+	sup.resetBackoff()
 	sup.logf("daemon started as %q", name)
 	return sup.Status(ctx), nil
 }
 
-// Stop stops and unregisters the remote-control daemon.
+// Stop stops and unregisters the remote-control daemon, and also terminates any
+// non-systemd `agy remote-control serve` processes in this container's PID namespace.
 func (sup *Supervisor) Stop(ctx context.Context) (Status, error) {
 	agyBin := findAgyBinary()
 	if agyBin == "" {
@@ -257,17 +330,22 @@ func (sup *Supervisor) Stop(ctx context.Context) (Status, error) {
 	stopCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	out, err := runCmd(stopCtx, agyBin, "remote-control", "stop")
-	if err != nil {
+
+	// Also clean up any detached serve processes (non-systemd fallback).
+	terminateServePIDs()
+
+	if err != nil && len(findRunningServePIDs()) > 0 {
 		msg := firstNonEmpty(strings.TrimSpace(out), err.Error())
 		sup.setLastError(msg)
 		return sup.Status(ctx), fmt.Errorf("agy remote-control stop failed: %s", msg)
 	}
 	sup.setLastError("")
+	sup.resetBackoff()
 	sup.logf("daemon stopped")
 	return sup.Status(ctx), nil
 }
 
-// Restart stops the daemon (ignoring inactive errors) and starts it again with the exact name.
+// Restart stops any running daemon processes and starts a single clean instance.
 func (sup *Supervisor) Restart(ctx context.Context, name string) (Status, error) {
 	agyBin := findAgyBinary()
 	if agyBin == "" {
@@ -279,7 +357,62 @@ func (sup *Supervisor) Restart(ctx context.Context, name string) (Status, error)
 	stopCtx, cancelStop := context.WithTimeout(ctx, 15*time.Second)
 	_, _ = runCmd(stopCtx, agyBin, "remote-control", "stop")
 	cancelStop()
+	terminateServePIDs()
 	return sup.Start(ctx, name)
+}
+
+func findRunningServePIDs() []int {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil
+	}
+	self := os.Getpid()
+	var pids []int
+	for _, e := range entries {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil || pid <= 0 || pid == self {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join("/proc", e.Name(), "cmdline"))
+		if err != nil || len(raw) == 0 {
+			continue
+		}
+		parts := strings.Split(strings.TrimRight(string(raw), "\x00"), "\x00")
+		if isAgyServeCmdline(parts) {
+			pids = append(pids, pid)
+		}
+	}
+	return pids
+}
+
+func isAgyServeCmdline(args []string) bool {
+	if len(args) < 3 {
+		return false
+	}
+	if filepath.Base(args[0]) != "agy" {
+		return false
+	}
+	return args[1] == "remote-control" && args[2] == "serve"
+}
+
+func terminateServePIDs() {
+	pids := findRunningServePIDs()
+	if len(pids) == 0 {
+		return
+	}
+	for _, pid := range pids {
+		_ = syscall.Kill(pid, syscall.SIGTERM)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if len(findRunningServePIDs()) == 0 {
+			return
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	for _, pid := range findRunningServePIDs() {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
 }
 
 func sanitizeName(raw string) string {

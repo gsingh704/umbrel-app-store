@@ -35,3 +35,18 @@ func TestSanitizeName(t *testing.T) {
 		t.Fatalf("expected trimmed name")
 	}
 }
+
+func TestIsAgyServeCmdline(t *testing.T) {
+	if !isAgyServeCmdline([]string{"/home/coder/.local/bin/agy", "remote-control", "serve"}) {
+		t.Fatalf("expected match for agy remote-control serve")
+	}
+	if !isAgyServeCmdline([]string{"/usr/bin/agy", "remote-control", "serve", "--name", "devdeck-agy"}) {
+		t.Fatalf("expected match with extra flags")
+	}
+	if isAgyServeCmdline([]string{"/home/coder/.local/bin/agy", "remote-control", "status"}) {
+		t.Fatalf("status must not match serve")
+	}
+	if isAgyServeCmdline([]string{"bash", "-c", "agy remote-control serve"}) {
+		t.Fatalf("shell wrapper must not match serve")
+	}
+}

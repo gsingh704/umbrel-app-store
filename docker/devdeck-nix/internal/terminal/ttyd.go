@@ -195,58 +195,23 @@ func (m *Manager) ensure(name, appCmd, shell string, envOverrides []string) (*se
 }
 
 func buildLaunchScript(name, appCmd, shell string) string {
-	if name == "ttyd" || name == "Terminal" || appCmd == "" {
+	if name == "ttyd" || name == "terminal" || name == "Terminal" || appCmd == "" {
 		return fmt.Sprintf(`exec %s`, shell)
 	}
 	return fmt.Sprintf(`PKG=%q
 CMD=%q
 BIN="${CMD%%%% *}"
-ARGS=""
-if [ "$CMD" != "$BIN" ]; then ARGS="${CMD#* }"; fi
 
 if command -v "$BIN" >/dev/null 2>&1; then
   eval "$CMD"
   echo
-  echo "[DevDeck] Exited. Dropping to shell."
+  echo "[DevDeck Nix] Exited. Dropping to shell."
   exec %s
 fi
 
-if command -v pacman >/dev/null 2>&1 && pacman -Q "$PKG" >/dev/null 2>&1; then
-  FOUND_BINS="$(pacman -Ql "$PKG" 2>/dev/null | awk '{print $2}' | grep -E '^/usr/(local/)?bin/.+' || true)"
-  FIRST_BIN=""
-  while IFS= read -r p; do
-    if [ -n "$p" ] && [ -x "$p" ]; then FIRST_BIN="$p"; break; fi
-  done <<< "$FOUND_BINS"
-
-  if [ -n "$FIRST_BIN" ]; then
-    COUNT="$(echo "$FOUND_BINS" | grep -c . || true)"
-    if [ "$COUNT" -gt 1 ]; then
-      printf '\033[1;36m[DevDeck]\033[0m %%s provides:\n' "$PKG"
-      echo "$FOUND_BINS" | sed 's/^/  - /'
-      printf '\nLaunching \033[1m%%s\033[0m ...\n\n' "$FIRST_BIN"
-    fi
-    if [ -n "$ARGS" ]; then
-      eval '"$FIRST_BIN" '"$ARGS"
-    else
-      "$FIRST_BIN"
-    fi
-    echo
-    echo "[DevDeck] Exited. Dropping to shell."
-  else
-    DESKTOP="$(pacman -Ql "$PKG" 2>/dev/null | awk '{print $2}' | grep -E '\.desktop$' || true)"
-    printf '\033[1;33m[DevDeck]\033[0m %%s is installed, but has no /usr/bin CLI binary.\n' "$PKG"
-    if [ -n "$DESKTOP" ]; then
-      printf 'Detected desktop entry (GUI app — requires X11/Wayland/VNC):\n'
-      echo "$DESKTOP" | sed 's/^/  - /'
-    fi
-    echo
-  fi
-  exec %s
-fi
-
-printf '\033[1;33m[DevDeck]\033[0m %%s is not installed yet.\n' "$PKG"
-printf 'Click \033[1mRebuild\033[0m inside DevDeck to install \033[1m%%s\033[0m.\n\n' "$PKG"
-exec %s`, name, appCmd, shell, shell, shell)
+printf '\033[1;33m[DevDeck Nix]\033[0m %%s is not installed in your active Nix generation yet.\n' "$PKG"
+printf 'Open DevDeck Nix and click \033[1mRebuild\033[0m to build flake.nix and install \033[1m%%s\033[0m.\n\n' "$PKG"
+exec %s`, name, appCmd, shell, shell)
 }
 
 func freeLocalPort() (int, error) {
