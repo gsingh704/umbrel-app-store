@@ -17,13 +17,136 @@ type EnvVar struct {
 	Value string `json:"value"`
 }
 
+// AppOptions holds optional per-app launch flags and environment overrides.
+type AppOptions struct {
+	DangerouslySkipPermissions bool     `json:"dangerouslySkipPermissions,omitempty"`
+	RemoteControl              bool     `json:"remoteControl,omitempty"`
+	ToolPermission             string   `json:"toolPermission,omitempty"`          // "", "request-review", "proceed-in-sandbox", "always-proceed", "strict"
+	AllowNonWorkspaceAccess    string   `json:"allowNonWorkspaceAccess,omitempty"` // "", "true", "false"
+	ArtifactReviewPolicy       string   `json:"artifactReviewPolicy,omitempty"`    // "", "asks-for-review", "always-proceed"
+	ExtraArgs                  string   `json:"extraArgs,omitempty"`
+	EnvVars                    []EnvVar `json:"envVars,omitempty"`
+}
+
 // AppMeta defines how an installed Arch app launches from the Home desktop.
 type AppMeta struct {
-	Label  string `json:"label,omitempty"` // optional display name on Home (e.g. "Terminal")
-	Mode   string `json:"mode"`            // "terminal" (default) or "web"
-	Cmd    string `json:"cmd"`             // command to run inside container (e.g. "nvim", "agy")
-	Port   int    `json:"port"`            // optional web port exposed by Dockerfile & compose.yaml
-	Pinned *bool  `json:"pinned"`          // nil = use default (hide plumbing, show apps)
+	Label   string      `json:"label,omitempty"` // optional display name on Home (e.g. "Terminal")
+	Mode    string      `json:"mode"`            // "terminal" (default), "gui", or "web"
+	Cmd     string      `json:"cmd"`             // command to run inside container (e.g. "nvim", "agy")
+	Port    int         `json:"port"`            // optional web port exposed by Dockerfile & compose.yaml
+	Pinned  *bool       `json:"pinned"`          // nil = use default (hide plumbing, show apps)
+	Options *AppOptions `json:"options,omitempty"`
+}
+
+var defaultAppCmds = map[string]string{
+	"antigravity-cli": "agy",
+	"neovim":          "nvim",
+	"ripgrep":         "rg",
+	"github-cli":      "gh",
+	"openssh":         "ssh",
+	"base-devel":      "gcc --version",
+	"lazygit-git":     "lazygit",
+	"yay-bin":         "yay",
+}
+
+// IsAgyApp returns true if the package name or resolved command refers to Antigravity CLI (agy).
+func IsAgyApp(name string, meta AppMeta) bool {
+	if strings.EqualFold(name, "antigravity-cli") {
+		return true
+	}
+	fields := strings.Fields(strings.TrimSpace(meta.Cmd))
+	if len(fields) == 0 {
+		return false
+	}
+	base := filepath.Base(fields[0])
+	return base == "agy"
+}
+
+// ResolveLaunch computes the effective launch command and per-app env overrides for an app.
+// Session-only flags (e.g. agy --settings '{...}') never mutate ~/.gemini/antigravity-cli/settings.json.
+func ResolveLaunch(name string, meta AppMeta) (string, []string) {
+	cmd := strings.TrimSpace(meta.Cmd)
+	if cmd == "" || (name == "antigravity-cli" && cmd == "antigravity-cli") {
+		if def, ok := defaultAppCmds[name]; ok {
+			cmd = def
+		} else {
+			cmd = name
+		}
+	}
+
+	var extra []string
+	if opts := meta.Options; opts != nil {
+		if IsAgyApp(name, meta) {
+			if opts.DangerouslySkipPermissions && !strings.Contains(cmd, "--dangerously-skip-permissions") {
+				extra = append(extra, "--dangerously-skip-permissions")
+			}
+			if opts.RemoteControl && !strings.Contains(cmd, "--remote-control") {
+				extra = append(extra, "--remote-control")
+			}
+			settings := map[string]any{}
+			switch opts.ToolPermission {
+			case "request-review", "proceed-in-sandbox", "always-proceed", "strict":
+				settings["toolPermission"] = opts.ToolPermission
+			}
+			switch opts.AllowNonWorkspaceAccess {
+			case "true":
+				settings["allowNonWorkspaceAccess"] = true
+			case "false":
+				settings["allowNonWorkspaceAccess"] = false
+			}
+			switch opts.ArtifactReviewPolicy {
+			case "asks-for-review", "always-proceed":
+				settings["artifactReviewPolicy"] = opts.ArtifactReviewPolicy
+			}
+			if len(settings) > 0 && !strings.Contains(cmd, "--settings") {
+				if raw, err := json.Marshal(settings); err == nil {
+					quoted := "'" + strings.ReplaceAll(string(raw), "'", `'\''`) + "'"
+					extra = append(extra, "--settings", quoted)
+				}
+			}
+		}
+		if args := strings.TrimSpace(opts.ExtraArgs); args != "" {
+			extra = append(extra, args)
+		}
+	}
+
+	if len(extra) > 0 {
+		cmd = strings.TrimSpace(cmd + " " + strings.Join(extra, " "))
+	}
+
+	var env []string
+	if meta.Options != nil {
+		for _, ev := range meta.Options.EnvVars {
+			k := strings.TrimSpace(ev.Key)
+			if k == "" || strings.ContainsAny(k, "= \t\r\n") {
+				continue
+			}
+			env = append(env, k+"="+ev.Value)
+		}
+	}
+	return cmd, env
+}
+
+// MergeEnv returns base environment with overrides applied (replacing matching keys).
+func MergeEnv(base, overrides []string) []string {
+	if len(overrides) == 0 {
+		return base
+	}
+	overrideKeys := make(map[string]bool, len(overrides))
+	for _, kv := range overrides {
+		if k, _, ok := strings.Cut(kv, "="); ok {
+			overrideKeys[k] = true
+		}
+	}
+	out := make([]string, 0, len(base)+len(overrides))
+	for _, kv := range base {
+		if k, _, ok := strings.Cut(kv, "="); ok && overrideKeys[k] {
+			continue
+		}
+		out = append(out, kv)
+	}
+	out = append(out, overrides...)
+	return out
 }
 
 // ArchConfig holds every declarative Dockerfile + Compose setting for the single Arch system.

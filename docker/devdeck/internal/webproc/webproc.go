@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"devdeck/internal/store"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +36,32 @@ func NewManager() *Manager {
 	return &Manager{procs: map[string]*proc{}}
 }
 
+func (m *Manager) Stop(name string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.procs[name]
+	if !ok {
+		return false
+	}
+	if p.cmd != nil && p.cmd.Process != nil {
+		_ = p.cmd.Process.Kill()
+	}
+	delete(m.procs, name)
+	return true
+}
+
+func (m *Manager) ActiveNames() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]string, 0, len(m.procs))
+	for k, p := range m.procs {
+		if portOpen(p.port) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 func (m *Manager) StopAll() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -46,7 +73,7 @@ func (m *Manager) StopAll() {
 	}
 }
 
-func (m *Manager) Serve(w http.ResponseWriter, r *http.Request, name, rawCmd string, port int) {
+func (m *Manager) Serve(w http.ResponseWriter, r *http.Request, name, rawCmd string, port int, envOverrides []string) {
 	if !safeNameRe.MatchString(name) {
 		http.Error(w, "invalid app name", http.StatusBadRequest)
 		return
@@ -55,7 +82,7 @@ func (m *Manager) Serve(w http.ResponseWriter, r *http.Request, name, rawCmd str
 		http.Error(w, "web app port not configured", http.StatusBadRequest)
 		return
 	}
-	p, err := m.ensure(name, rawCmd, port)
+	p, err := m.ensure(name, rawCmd, port, envOverrides)
 	if err != nil {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusBadGateway)
@@ -65,7 +92,7 @@ func (m *Manager) Serve(w http.ResponseWriter, r *http.Request, name, rawCmd str
 	p.proxy.ServeHTTP(w, r)
 }
 
-func (m *Manager) ensure(name, rawCmd string, port int) (*proc, error) {
+func (m *Manager) ensure(name, rawCmd string, port int, envOverrides []string) (*proc, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -87,14 +114,8 @@ func (m *Manager) ensure(name, rawCmd string, port int) (*proc, error) {
 		cmd := exec.Command("bash", "-lc", cmdStr)
 		// IMPORTANT: DevDeck itself sets PORT=7690 in env; override it with the web app's
 		// own loopback port so Node/code-server/etc. never collide with 127.0.0.1:7690!
-		env := make([]string, 0, len(os.Environ())+1)
-		for _, kv := range os.Environ() {
-			if strings.HasPrefix(kv, "PORT=") {
-				continue
-			}
-			env = append(env, kv)
-		}
-		env = append(env, fmt.Sprintf("PORT=%d", port))
+		env := store.MergeEnv(os.Environ(), envOverrides)
+		env = store.MergeEnv(env, []string{fmt.Sprintf("PORT=%d", port)})
 		cmd.Env = env
 		if logFile != nil {
 			cmd.Stdout = logFile

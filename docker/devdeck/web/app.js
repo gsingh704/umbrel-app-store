@@ -11,6 +11,7 @@ const state = {
   pkgSource: "all",
   pkgResults: [],
   selectedApp: null,
+  modalEnvVars: [],
   logSource: null,
   pollTimer: null,
 };
@@ -52,6 +53,7 @@ const APP_ICONS = {
 };
 
 const APP_CMDS = {
+  "antigravity-cli": "agy",
   neovim: "nvim",
   ripgrep: "rg",
   "github-cli": "gh",
@@ -206,7 +208,7 @@ function appLabel(name, meta) {
 function appIconHTML(name, fallbackLucide = "package") {
   const safe = escapeHtml(name);
   const luc = escapeHtml(fallbackLucide);
-  return `<img class="app-logo" src="api/apps/${encodeURIComponent(name)}/icon?v=029" alt="${safe}" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-block'" /><i data-lucide="${luc}" style="display:none"></i>`;
+  return `<img class="app-logo" src="api/apps/${encodeURIComponent(name)}/icon?v=0210" alt="${safe}" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-block'" /><i data-lucide="${luc}" style="display:none"></i>`;
 }
 
 function renderHome() {
@@ -242,9 +244,12 @@ function renderHome() {
     const meta = (c.appMeta && c.appMeta[app.name]) || {};
     const label = appLabel(app.name, meta.label ? meta : (cat ? { label: cat.label } : {}));
     const isGUI = meta.mode === "gui" || (!meta.mode && (app.name === "antigravity" || (cat && cat.mode === "gui")));
-    const badge = meta.mode === "web" && meta.port
-      ? `<span class="tile-port">:${meta.port}</span>`
-      : (isGUI ? `<span class="tile-port" style="color:var(--aur)">gui</span>` : "");
+    const badges = [];
+    if (meta.mode === "web" && meta.port) badges.push(`<span class="tile-badge port">:${meta.port}</span>`);
+    else if (isGUI) badges.push(`<span class="tile-badge gui">gui</span>`);
+    if (meta.options && meta.options.remoteControl) badges.push(`<span class="tile-badge remote" title="Remote Control enabled">remote</span>`);
+    if (meta.options && meta.options.dangerouslySkipPermissions) badges.push(`<span class="tile-badge yolo" title="Skip dangerous permissions enabled">yolo</span>`);
+    const badge = badges.length ? `<div class="tile-badges">${badges.join("")}</div>` : "";
     const href = `apps/${encodeURIComponent(app.name)}`;
     return `
       <div class="app-tile-wrap">
@@ -267,12 +272,41 @@ function renderHome() {
   renderIcons();
 }
 
+function isAgyApp(name, cmd) {
+  if ((name || "").toLowerCase() === "antigravity-cli") return true;
+  const first = (cmd || "").trim().split(/\s+/)[0] || "";
+  const base = first.split("/").pop();
+  return base === "agy";
+}
+
+function renderModalEnvRows() {
+  const list = state.modalEnvVars || [];
+  $("appModalEnvList").innerHTML = list.map((ev, i) => `
+    <div class="env-row">
+      <input class="input mono" placeholder="KEY" value="${escapeHtml(ev.key)}" oninput="updateModalEnv(${i},'key',this.value)" />
+      <input class="input mono" placeholder="value" value="${escapeHtml(ev.value)}" oninput="updateModalEnv(${i},'value',this.value)" />
+      <button class="icon-btn danger" type="button" title="Remove" onclick="removeModalEnv(${i})"><i data-lucide="x"></i></button>
+    </div>`).join("");
+  renderIcons();
+}
+
+function updateModalEnv(i, k, v) { state.modalEnvVars[i][k] = v; }
+function removeModalEnv(i) { state.modalEnvVars.splice(i, 1); renderModalEnvRows(); }
+
+function syncAgySectionVisibility() {
+  if (!state.selectedApp) return;
+  const show = isAgyApp(state.selectedApp.name, $("appModalCmdInput").value);
+  $("appModalAgySection").classList.toggle("hidden", !show);
+}
+
 function openAppModal(name, source) {
   state.selectedApp = { name, source };
   const icon = APP_ICONS[name] || "package";
   const existing = (state.draftConfig.appMeta && state.draftConfig.appMeta[name]) || {};
+  const opts = existing.options || {};
   const mode = existing.mode || (name === "ttyd" ? "web" : (name === "antigravity" ? "gui" : "terminal"));
-  const cmd = existing.cmd || APP_CMDS[name] || name;
+  let cmd = existing.cmd || APP_CMDS[name] || name;
+  if (name === "antigravity-cli" && cmd === "antigravity-cli") cmd = "agy";
   const port = existing.port || state.draftConfig.port || 7701;
 
   $("appModalIcon").innerHTML = appIconHTML(name, icon);
@@ -285,6 +319,24 @@ function openAppModal(name, source) {
   $("appModalPort").value = existing.port || (mode === "web" ? port : "");
   $("appModalPinned").checked = isPinned(name, existing);
   $("appModalPortWrap").classList.toggle("hidden", mode !== "web");
+
+  $("appModalSkipPerms").checked = !!opts.dangerouslySkipPermissions;
+  $("appModalRemoteControl").checked = !!opts.remoteControl;
+  $("appModalToolPerm").value = opts.toolPermission || "";
+  $("appModalNonWorkspace").value = opts.allowNonWorkspaceAccess || "";
+  $("appModalArtifactPolicy").value = opts.artifactReviewPolicy || "";
+  $("appModalExtraArgs").value = opts.extraArgs || "";
+  state.modalEnvVars = (opts.envVars || []).map((ev) => ({ key: ev.key || "", value: ev.value || "" }));
+  renderModalEnvRows();
+  $("appModalAdvanced").open = !!(opts.extraArgs || state.modalEnvVars.length);
+  syncAgySectionVisibility();
+
+  const activeSet = new Set(state.health?.activeApps || []);
+  $("btnRestartApp").classList.toggle("hidden", mode === "gui");
+  $("btnRestartApp").title = activeSet.has(name)
+    ? `Stop active ${name} session so next Open applies new settings`
+    : `Restart ${name} session`;
+
   $("btnOpenAppNewTab").href = `apps/${encodeURIComponent(name)}`;
   $("appModal").classList.remove("hidden");
   renderIcons();
@@ -293,6 +345,7 @@ function openAppModal(name, source) {
 function closeAppModal() {
   $("appModal").classList.add("hidden");
   state.selectedApp = null;
+  state.modalEnvVars = [];
 }
 
 // Form <-> Live Preview
@@ -740,21 +793,68 @@ $("btnCloseAppModal").addEventListener("click", closeAppModal);
 $("appModalMode").addEventListener("change", (e) => {
   const isWeb = e.target.value === "web";
   $("appModalPortWrap").classList.toggle("hidden", !isWeb);
+  $("btnRestartApp").classList.toggle("hidden", e.target.value === "gui");
   if (isWeb && !$("appModalPort").value) $("appModalPort").value = state.draftConfig.port || 7701;
+});
+$("appModalCmdInput").addEventListener("input", syncAgySectionVisibility);
+$("btnAddAppEnv").addEventListener("click", () => {
+  state.modalEnvVars.push({ key: "", value: "" });
+  renderModalEnvRows();
+});
+$("btnRestartApp").addEventListener("click", async () => {
+  if (!state.selectedApp) return;
+  const { name } = state.selectedApp;
+  try {
+    const res = await api(`/api/apps/${encodeURIComponent(name)}/restart`, { method: "POST" });
+    state.health = await api("/api/health").catch(() => state.health);
+    toast(res.stopped ? `Stopped ${name} — click Open to relaunch with new settings` : `No active ${name} session — next Open uses new settings`);
+  } catch (err) {
+    toast(`Restart failed: ${err.message}`);
+  }
 });
 $("btnSaveAppMeta").addEventListener("click", async () => {
   if (!state.selectedApp) return;
   const { name } = state.selectedApp;
   if (!state.draftConfig.appMeta) state.draftConfig.appMeta = {};
   const mode = $("appModalMode").value;
-  const cmd = $("appModalCmdInput").value.trim() || name;
+  let cmd = $("appModalCmdInput").value.trim() || APP_CMDS[name] || name;
+  if (name === "antigravity-cli" && cmd === "antigravity-cli") cmd = "agy";
   const port = mode === "web" ? (parseInt($("appModalPort").value, 10) || state.draftConfig.port || 7701) : 0;
   const pinned = $("appModalPinned").checked;
   const existing = state.draftConfig.appMeta[name] || {};
-  state.draftConfig.appMeta[name] = { ...existing, mode, cmd, port, pinned };
-  closeAppModal();
+
+  const options = {};
+  if (isAgyApp(name, cmd)) {
+    if ($("appModalSkipPerms").checked) options.dangerouslySkipPermissions = true;
+    if ($("appModalRemoteControl").checked) options.remoteControl = true;
+    const tp = $("appModalToolPerm").value;
+    if (tp) options.toolPermission = tp;
+    const nw = $("appModalNonWorkspace").value;
+    if (nw) options.allowNonWorkspaceAccess = nw;
+    const ap = $("appModalArtifactPolicy").value;
+    if (ap) options.artifactReviewPolicy = ap;
+  }
+  const extraArgs = $("appModalExtraArgs").value.trim();
+  if (extraArgs) options.extraArgs = extraArgs;
+  const envVars = (state.modalEnvVars || [])
+    .map((ev) => ({ key: (ev.key || "").trim(), value: ev.value || "" }))
+    .filter((ev) => ev.key);
+  if (envVars.length) options.envVars = envVars;
+
+  const updatedMeta = { ...existing, mode, cmd, port, pinned };
+  if (Object.keys(options).length > 0) updatedMeta.options = options;
+  else delete updatedMeta.options;
+
+  state.draftConfig.appMeta[name] = updatedMeta;
+  const health = await api("/api/health").catch(() => state.health);
+  const wasActive = (health?.activeApps || []).includes(name);
   await saveSystem(true);
-  toast(mode === "web" ? `Configured ${name} on port :${port}` : `Saved ${name} launch command`);
+  closeAppModal();
+  if (wasActive && mode !== "gui") {
+    toast(`Saved ${name} — open gear and click Restart to apply to active session`, 3600);
+  } else {
+    toast(mode === "web" ? `Configured ${name} on port :${port}` : `Saved ${name} launch settings`);
+  }
 });
 $("btnRemoveApp").addEventListener("click", async () => {
   if (!state.selectedApp) return;

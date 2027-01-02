@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"devdeck/internal/store"
 	"strings"
 	"sync"
 	"time"
@@ -116,7 +117,7 @@ func (m *Manager) EnsureDesktop() error {
 
 // LaunchApp starts a GUI application on DISPLAY=:1, auto-passing --no-sandbox
 // for Electron/Chromium apps that crash under unprivileged container sandboxes.
-func (m *Manager) LaunchApp(pkg, rawCmd string) error {
+func (m *Manager) LaunchApp(pkg, rawCmd string, envOverrides []string) error {
 	if err := m.EnsureDesktop(); err != nil {
 		return err
 	}
@@ -149,11 +150,15 @@ fi
 export DISPLAY=%s
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-$(id -u)}"
 mkdir -p "$XDG_RUNTIME_DIR"
-nohup "$BIN" $EXTRA $ARGS >/tmp/devdeck-gui-"$PKG".log 2>&1 &
+if [ -n "$ARGS" ]; then
+  nohup bash -c 'exec "$1" '"$EXTRA"' '"$ARGS" _ "$BIN" >/tmp/devdeck-gui-"$PKG".log 2>&1 &
+else
+  nohup "$BIN" $EXTRA >/tmp/devdeck-gui-"$PKG".log 2>&1 &
+fi
 `, pkg, cmdStr, display)
 
 	c := exec.Command("bash", "-c", script)
-	c.Env = append(os.Environ(), "DISPLAY="+display)
+	c.Env = store.MergeEnv(os.Environ(), append(append([]string(nil), envOverrides...), "DISPLAY="+display))
 	return c.Run()
 }
 

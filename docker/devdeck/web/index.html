@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>DevDeck</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=0210" />
 </head>
 <body>
   <div class="desktop">
@@ -351,12 +351,76 @@
         <input type="checkbox" id="appModalPinned" />
         <span>Pin to <strong>Home</strong> desktop</span>
       </label>
+
+      <div class="modal-section hidden" id="appModalAgySection">
+        <div class="modal-section-title">Antigravity CLI session options</div>
+        <label class="check-row">
+          <input type="checkbox" id="appModalSkipPerms" />
+          <span>Skip dangerous permissions (<code>--dangerously-skip-permissions</code>)</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="appModalRemoteControl" />
+          <span>Enable Remote Control on start (<code>--remote-control</code>)</span>
+        </label>
+        <p class="modal-hint">Connects this CLI session directly without systemd/D-Bus while the tab stays open.</p>
+        <div class="row-2">
+          <label class="field">
+            <span>Tool permission</span>
+            <select id="appModalToolPerm" class="input">
+              <option value="">Inherit (settings.json)</option>
+              <option value="request-review">Request review</option>
+              <option value="proceed-in-sandbox">Proceed in sandbox</option>
+              <option value="always-proceed">Always proceed</option>
+              <option value="strict">Strict (prompt all)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Non-workspace access</span>
+            <select id="appModalNonWorkspace" class="input">
+              <option value="">Inherit (settings.json)</option>
+              <option value="true">Allow</option>
+              <option value="false">Deny</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span>Artifact review policy</span>
+          <select id="appModalArtifactPolicy" class="input">
+            <option value="">Inherit (settings.json)</option>
+            <option value="asks-for-review">Ask for review</option>
+            <option value="always-proceed">Always proceed</option>
+          </select>
+        </label>
+        <p class="modal-hint">Passed via <code>--settings</code> for this session only (does not modify <code>settings.json</code>).</p>
+      </div>
+
+      <details class="modal-details" id="appModalAdvanced">
+        <summary>Advanced launch options</summary>
+        <div class="modal-details-body">
+          <label class="field">
+            <span>Extra arguments</span>
+            <input type="text" id="appModalExtraArgs" class="input mono" placeholder="e.g. --continue" />
+          </label>
+          <div class="field">
+            <div class="panel-head">
+              <span>Environment overrides</span>
+              <button class="link-btn" type="button" id="btnAddAppEnv"><i data-lucide="plus"></i><span>Add</span></button>
+            </div>
+            <div id="appModalEnvList" class="env-list"></div>
+          </div>
+        </div>
+      </details>
+
       <div class="modal-foot">
         <button class="btn btn-danger btn-sm" id="btnRemoveApp">
           <i data-lucide="trash-2"></i>
           <span>Remove</span>
         </button>
-        <div style="display:flex;gap:8px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+          <button class="btn btn-ghost btn-sm" id="btnRestartApp" title="Stop running session so next Open uses new settings">
+            <i data-lucide="rotate-cw"></i>
+            <span>Restart</span>
+          </button>
           <a class="btn btn-secondary btn-sm" id="btnOpenAppNewTab" target="_blank" rel="noopener">
             <i data-lucide="external-link"></i>
             <span>Open</span>
@@ -388,7 +452,7 @@
 
   <div class="toast hidden" id="toast" role="status"></div>
   <script src="vendor/lucide.min.js"></script>
-  <script src="catalog.js"></script>
-  <script src="app.js"></script>
+  <script src="catalog.js?v=0210"></script>
+  <script src="app.js?v=0210"></script>
 </body>
 </html>

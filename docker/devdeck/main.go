@@ -71,6 +71,7 @@ func main() {
 
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, req *http.Request) {
 		sys, _ := s.Get()
+		active := append(termMgr.ActiveNames(), webMgr.ActiveNames()...)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":            true,
 			"mockMode":      r.IsMock(),
@@ -79,6 +80,22 @@ func main() {
 			"guiAvailable":  guiMgr.Available(),
 			"status":        sys.Status,
 			"dirty":         sys.Dirty,
+			"activeApps":    active,
+		})
+	})
+
+	mux.HandleFunc("POST /api/apps/{name}/restart", func(w http.ResponseWriter, req *http.Request) {
+		name := req.PathValue("name")
+		if name == "" || strings.ContainsAny(name, "/\\..") {
+			writeErr(w, http.StatusBadRequest, fmt.Errorf("invalid app name"))
+			return
+		}
+		termStopped := termMgr.Stop(name)
+		webStopped := webMgr.Stop(name)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":      true,
+			"name":    name,
+			"stopped": termStopped || webStopped,
 		})
 	})
 
@@ -278,7 +295,8 @@ location.replace('vnc.html?autoconnect=1&resize=scale&path=' + encodeURIComponen
 			return
 		}
 		meta := sys.Config.AppMeta[name]
-		webMgr.Serve(w, req, name, meta.Cmd, meta.Port)
+		appCmd, envOverrides := store.ResolveLaunch(name, meta)
+		webMgr.Serve(w, req, name, appCmd, meta.Port, envOverrides)
 	})
 
 	// Live per-app ttyd reverse proxy (HTTP + WebSocket on DevDeck's single port)
@@ -295,11 +313,8 @@ location.replace('vnc.html?autoconnect=1&resize=scale&path=' + encodeURIComponen
 			return
 		}
 		meta := sys.Config.AppMeta[name]
-		appCmd := meta.Cmd
-		if appCmd == "" {
-			appCmd = name
-		}
-		termMgr.Serve(w, req, name, appCmd, sys.Config.Shell)
+		appCmd, envOverrides := store.ResolveLaunch(name, meta)
+		termMgr.Serve(w, req, name, appCmd, sys.Config.Shell, envOverrides)
 	})
 
 	// Launch an installed Arch app in a new tab (Umbrel-style)
@@ -326,7 +341,8 @@ location.replace('vnc.html?autoconnect=1&resize=scale&path=' + encodeURIComponen
 			fileExists("/opt/"+name+"/chrome-sandbox") ||
 			(lcName == "antigravity" && fileExists("/opt/Antigravity/chrome-sandbox"))
 		if meta.Mode == "gui" || (knownGUI && meta.Mode != "web") {
-			if err := guiMgr.LaunchApp(name, meta.Cmd); err != nil {
+			appCmd, envOverrides := store.ResolveLaunch(name, meta)
+			if err := guiMgr.LaunchApp(name, appCmd, envOverrides); err != nil {
 				http.Error(w, "failed to start GUI app: "+err.Error(), http.StatusInternalServerError)
 				return
 			}

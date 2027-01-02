@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"devdeck/internal/store"
 	"sync"
 	"time"
 )
@@ -63,7 +64,7 @@ func (m *Manager) Available() bool {
 	return m.ttydPath != ""
 }
 
-func (m *Manager) Serve(w http.ResponseWriter, r *http.Request, name, appCmd, shell string) {
+func (m *Manager) Serve(w http.ResponseWriter, r *http.Request, name, appCmd, shell string, envOverrides []string) {
 	if !safeNameRe.MatchString(name) {
 		http.Error(w, "invalid app name", http.StatusBadRequest)
 		return
@@ -72,12 +73,38 @@ func (m *Manager) Serve(w http.ResponseWriter, r *http.Request, name, appCmd, sh
 		http.Error(w, "ttyd binary not found", http.StatusServiceUnavailable)
 		return
 	}
-	s, err := m.ensure(name, appCmd, shell)
+	s, err := m.ensure(name, appCmd, shell, envOverrides)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("failed to launch %s: %v", name, err), http.StatusInternalServerError)
 		return
 	}
 	s.proxy.ServeHTTP(w, r)
+}
+
+func (m *Manager) Stop(name string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.sessions[name]
+	if !ok {
+		return false
+	}
+	if s.cmd != nil && s.cmd.Process != nil {
+		_ = s.cmd.Process.Kill()
+	}
+	delete(m.sessions, name)
+	return true
+}
+
+func (m *Manager) ActiveNames() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]string, 0, len(m.sessions))
+	for k, s := range m.sessions {
+		if s.cmd != nil && s.cmd.ProcessState == nil && portOpen(s.port) {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 func (m *Manager) StopAll() {
@@ -91,7 +118,7 @@ func (m *Manager) StopAll() {
 	}
 }
 
-func (m *Manager) ensure(name, appCmd, shell string) (*session, error) {
+func (m *Manager) ensure(name, appCmd, shell string, envOverrides []string) (*session, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -128,6 +155,7 @@ func (m *Manager) ensure(name, appCmd, shell string) (*session, error) {
 		"bash", "-c", script,
 	}
 	cmd := exec.Command(m.ttydPath, args...)
+	cmd.Env = store.MergeEnv(os.Environ(), envOverrides)
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
@@ -198,7 +226,7 @@ if command -v pacman >/dev/null 2>&1 && pacman -Q "$PKG" >/dev/null 2>&1; then
       printf '\nLaunching \033[1m%%s\033[0m ...\n\n' "$FIRST_BIN"
     fi
     if [ -n "$ARGS" ]; then
-      "$FIRST_BIN" $ARGS
+      eval '"$FIRST_BIN" '"$ARGS"
     else
       "$FIRST_BIN"
     fi
