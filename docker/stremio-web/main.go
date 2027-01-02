@@ -22,27 +22,32 @@ import (
 	"time"
 )
 
-const appVersion = "0.2.0"
+const appVersion = "0.3.0"
 
 type vpnStatus struct {
-	Provider  string `json:"provider"`
-	ProxyURL  string `json:"proxy_url"`
-	Required  bool   `json:"required"`
-	OK        bool   `json:"ok"`
-	ExitIP    string `json:"exit_ip,omitempty"`
-	Loc       string `json:"loc,omitempty"`
-	Colo      string `json:"colo,omitempty"`
-	LatencyMs int64  `json:"latency_ms"`
-	Error     string `json:"error,omitempty"`
-	CheckedAt string `json:"checked_at"`
+	Mode       string `json:"mode"`
+	Provider   string `json:"provider"`
+	ProxyURL   string `json:"proxy_url,omitempty"`
+	TunnelIf   string `json:"tunnel_if,omitempty"`
+	KillSwitch bool   `json:"kill_switch"`
+	Required   bool   `json:"required"`
+	OK         bool   `json:"ok"`
+	ExitIP     string `json:"exit_ip,omitempty"`
+	Loc        string `json:"loc,omitempty"`
+	Colo       string `json:"colo,omitempty"`
+	LatencyMs  int64  `json:"latency_ms"`
+	Error      string `json:"error,omitempty"`
+	CheckedAt  string `json:"checked_at"`
 }
 
 type vpnGate struct {
-	provider string
-	proxyURL string
-	required bool
-	mu       sync.RWMutex
-	status   vpnStatus
+	mode       string
+	provider   string
+	proxyURL   string
+	sidecarURL string
+	required   bool
+	mu         sync.RWMutex
+	status     vpnStatus
 }
 
 func envOr(k, def string) string {
@@ -224,10 +229,56 @@ func dialSOCKS5(ctx context.Context, proxyAddr, user, pass, addr string) (net.Co
 
 func (g *vpnGate) probe() vpnStatus {
 	st := vpnStatus{
+		Mode:      g.mode,
 		Provider:  g.provider,
 		ProxyURL:  maskProxyURL(g.proxyURL),
 		Required:  g.required,
 		CheckedAt: time.Now().UTC().Format(time.RFC3339),
+	}
+	if g.mode == "off" || g.mode == "none" {
+		st.OK = !g.required
+		if g.required {
+			st.Error = "RIVULET_VPN_REQUIRED=true, but RIVULET_VPN_MODE=off"
+		}
+		return st
+	}
+	if g.mode == "tunnel" {
+		client := &http.Client{Timeout: 8 * time.Second}
+		resp, err := client.Get(strings.TrimRight(g.sidecarURL, "/") + "/status")
+		if err != nil {
+			st.OK = false
+			st.Error = "VPN sidecar unreachable: " + err.Error()
+			return st
+		}
+		defer resp.Body.Close()
+		var raw struct {
+			OK         bool   `json:"ok"`
+			KillSwitch bool   `json:"kill_switch"`
+			TunnelIf   string `json:"tunnel_if"`
+			ExitIP     string `json:"exit_ip"`
+			Loc        string `json:"loc"`
+			Colo       string `json:"colo"`
+			LatencyMs  int64  `json:"latency_ms"`
+			Error      string `json:"error"`
+			CheckedAt  string `json:"checked_at"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+			st.OK = false
+			st.Error = "Invalid sidecar status: " + err.Error()
+			return st
+		}
+		st.OK = raw.OK
+		st.KillSwitch = raw.KillSwitch
+		st.TunnelIf = raw.TunnelIf
+		st.ExitIP = raw.ExitIP
+		st.Loc = raw.Loc
+		st.Colo = raw.Colo
+		st.LatencyMs = raw.LatencyMs
+		st.Error = raw.Error
+		if raw.CheckedAt != "" {
+			st.CheckedAt = raw.CheckedAt
+		}
+		return st
 	}
 	if g.provider == "none" {
 		st.OK = !g.required
@@ -335,20 +386,39 @@ func (g *vpnGate) startLoop() {
 
 func main() {
 	staticDir := envOr("STATIC_DIR", "/usr/share/nginx/html")
-	engineURLStr := envOr("ENGINE_URL", "http://server:11470")
+	engineURLStr := envOr("ENGINE_URL", "http://vpn:11470")
 	engineURL, err := url.Parse(engineURLStr)
 	if err != nil {
 		log.Fatalf("invalid ENGINE_URL: %v", err)
 	}
+	sidecarURLStr := envOr("VPN_SIDECAR_URL", "http://vpn:7703")
+	sidecarURL, err := url.Parse(sidecarURLStr)
+	if err != nil {
+		log.Fatalf("invalid VPN_SIDECAR_URL: %v", err)
+	}
+	mode := strings.ToLower(envOr("RIVULET_VPN_MODE", "tunnel"))
 	provider, proxyURL := resolveProvider()
 	required := parseBool(envOr("RIVULET_VPN_REQUIRED", "true"), true)
 
 	gate := &vpnGate{
-		provider: provider,
-		proxyURL: proxyURL,
-		required: required,
+		mode:       mode,
+		provider:   provider,
+		proxyURL:   proxyURL,
+		sidecarURL: sidecarURLStr,
+		required:   required,
 	}
 	gate.startLoop()
+
+	vpnRP := httputil.NewSingleHostReverseProxy(sidecarURL)
+	vpnOrigDir := vpnRP.Director
+	vpnRP.Director = func(req *http.Request) {
+		vpnOrigDir(req)
+		req.URL.Path = strings.TrimPrefix(req.URL.Path, "/vpn")
+		if req.URL.Path == "" {
+			req.URL.Path = "/"
+		}
+		req.URL.RawPath = ""
+	}
 
 	rp := httputil.NewSingleHostReverseProxy(engineURL)
 	rp.FlushInterval = -1
@@ -383,6 +453,16 @@ func main() {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Cache-Control", "no-store")
 			_ = json.NewEncoder(w).Encode(st)
+			return
+		}
+
+		// Always allow /vpn/ tunnel control UI (even when blocked!) so user can sign in or reconnect
+		if r.URL.Path == "/vpn" {
+			http.Redirect(w, r, "/vpn/", http.StatusFound)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/vpn/") {
+			vpnRP.ServeHTTP(w, r)
 			return
 		}
 
@@ -467,9 +547,10 @@ func renderBlockedHTML(st vpnStatus) string {
   <span class="pill">VPN Required • Blocked</span>
   <h1>Rivulet Engine is paused</h1>
   <p><code>RIVULET_VPN_REQUIRED</code> is enabled, and the selected VPN (<strong>%s</strong>) is not connected. Traffic is blocked so it will not run without VPN.</p>
-  <div class="meta">Proxy: %s<br>Reason: %s</div>
-  <div style="display:flex;gap:10px;align-items:center;margin-top:14px">
+  <div class="meta">Mode: %s | Provider: %s | Kill switch: %v<br>Reason: %s</div>
+  <div style="display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap">
     <button onclick="checkNow()">Retry Now</button>
+    <a href="/vpn/" style="background:#1e293b;color:#eef2f7;border:1px solid #334155;border-radius:10px;padding:10px 16px;font-weight:700;text-decoration:none;font-size:13px">Open VPN Tunnel Panel</a>
     <span style="font-size:12px;color:#64748b">Auto-checking every 5 seconds…</span>
   </div>
 </div>
@@ -488,5 +569,5 @@ setInterval(async ()=>{
 }, 5000);
 </script>
 </body>
-</html>`, html.EscapeString(st.Provider), html.EscapeString(st.ProxyURL), detail)
+</html>`, html.EscapeString(st.Provider), html.EscapeString(st.Mode), html.EscapeString(st.Provider), st.KillSwitch, detail)
 }

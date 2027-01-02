@@ -7,14 +7,47 @@ services:
       APP_PORT: 11472
       PROXY_AUTH_ADD: "false"
 
+  vpn:
+    image: ghcr.io/gsingh704/rivulet-vpn-tunnel:0.1.0
+    hostname: rivulet-vpn
+    mac_address: "02:42:ac:19:07:03"
+    restart: on-failure
+    cap_add:
+      - NET_ADMIN
+      - MKNOD
+      - AUDIT_WRITE
+    device_cgroup_rules:
+      - "c 10:200 rwm"
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      - net.ipv6.conf.all.disable_ipv6=0
+      - net.ipv4.conf.all.src_valid_mark=1
+    environment:
+      PORT: "7703"
+      RIVULET_VPN_MODE: "tunnel"
+      RIVULET_VPN_PROVIDER: "warp"
+      WARP_LICENSE_KEY: ""
+      ADGUARD_LOCATION: ""
+      ADGUARD_PROTOCOL: "auto"
+    volumes:
+      - ${APP_DATA_DIR}/vpn-data:/data
+    ports:
+      - "12470:12470"
+      - "11471:11471/tcp"
+      - "11471:11471/udp"
+
   web:
-    image: ghcr.io/gsingh704/stremio-web:6.3.3-vpn.1
+    image: ghcr.io/gsingh704/stremio-web:6.3.3-vpn.2
     restart: on-failure
     depends_on:
+      - vpn
       - server
     environment:
-      ENGINE_URL: "http://server:11470"
-      RIVULET_VPN_PROVIDER: "adguard-vpn"
+      ENGINE_URL: "http://vpn:11470"
+      VPN_SIDECAR_URL: "http://vpn:7703"
+      RIVULET_VPN_MODE: "tunnel"
+      RIVULET_VPN_PROVIDER: "warp"
       RIVULET_VPN_REQUIRED: "true"
       RIVULET_ADGUARD_PROXY: "socks5://192.168.1.146:1081"
       RIVULET_WARP_PROXY: "socks5://192.168.1.146:1080"
@@ -25,27 +58,33 @@ services:
 
   server:
     image: ghcr.io/rivulet-kodi/rivulet-engine:0.38.2
+    network_mode: "service:vpn"
     restart: on-failure
     init: true
     user: "1000:1000"
+    depends_on:
+      - vpn
     entrypoint:
       - /bin/sh
       - -c
       - |
-        case "$${RIVULET_VPN_PROVIDER:-adguard-vpn}" in
-          adguard-vpn|adguard)
-            export RIVULET_BT_PROXY="$${RIVULET_ADGUARD_PROXY:-socks5://192.168.1.146:1081}"
-            ;;
-          warp|cloudflare-warp)
-            export RIVULET_BT_PROXY="$${RIVULET_WARP_PROXY:-socks5://192.168.1.146:1080}"
-            ;;
-          none|off|disabled)
-            unset RIVULET_BT_PROXY
-            ;;
-          custom)
-            # keep RIVULET_BT_PROXY as configured
-            ;;
-        esac
+        if [ "$${RIVULET_VPN_MODE:-tunnel}" = "proxy" ]; then
+          case "$${RIVULET_VPN_PROVIDER:-warp}" in
+            adguard-vpn|adguard)
+              export RIVULET_BT_PROXY="$${RIVULET_ADGUARD_PROXY:-socks5://192.168.1.146:1081}"
+              ;;
+            warp|cloudflare-warp)
+              export RIVULET_BT_PROXY="$${RIVULET_WARP_PROXY:-socks5://192.168.1.146:1080}"
+              ;;
+            none|off|disabled)
+              unset RIVULET_BT_PROXY
+              ;;
+            custom)
+              ;;
+          esac
+        else
+          unset RIVULET_BT_PROXY
+        fi
         exec /usr/local/bin/rivulet-engine
     environment:
       APP_PATH: /data
@@ -56,7 +95,8 @@ services:
       RIVULET_PUBLIC_URL: ""
       RIVULET_CERT_IP: ""
       RIVULET_ALLOWED_ORIGINS: "https://web.stremio.com"
-      RIVULET_VPN_PROVIDER: "adguard-vpn"
+      RIVULET_VPN_MODE: "tunnel"
+      RIVULET_VPN_PROVIDER: "warp"
       RIVULET_ADGUARD_PROXY: "socks5://192.168.1.146:1081"
       RIVULET_WARP_PROXY: "socks5://192.168.1.146:1080"
       RIVULET_BT_PROXY: ""
@@ -65,7 +105,3 @@ services:
       - /dev/dri:/dev/dri
     volumes:
       - ${APP_DATA_DIR}/data:/data
-    ports:
-      - "12470:12470"
-      - "11471:11471/tcp"
-      - "11471:11471/udp"

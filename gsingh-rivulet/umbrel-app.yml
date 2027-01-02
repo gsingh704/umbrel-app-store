@@ -1,19 +1,35 @@
 manifestVersion: 1.1
 id: gsingh-rivulet
 environment:
-  - name: RIVULET_VPN_PROVIDER
+  - name: RIVULET_VPN_MODE
     services:
+      - vpn
       - web
       - server
-    default: "adguard-vpn"
+    default: "tunnel"
     options:
-      - "adguard-vpn"
+      - "tunnel"
+      - "proxy"
+      - "off"
+    note: >-
+      tunnel = full-tunnel TUN + iptables kill switch (hides ALL TCP/UDP P2P
+      traffic from your ISP). proxy = tracker/metadata SOCKS5 proxy only (peers
+      direct). off = direct without VPN.
+  - name: RIVULET_VPN_PROVIDER
+    services:
+      - vpn
+      - web
+      - server
+    default: "warp"
+    options:
       - "warp"
+      - "adguard-vpn"
       - "custom"
       - "none"
     note: >-
-      Select which VPN proxy Rivulet Engine uses: adguard-vpn (1081), warp
-      (1080), custom (uses RIVULET_BT_PROXY below), or none.
+      Select VPN provider: warp (works immediately with zero login) or
+      adguard-vpn (open http://<umbrel-ip>:11472/vpn/ once in tunnel mode to
+      sign in). custom uses RIVULET_BT_PROXY in proxy mode.
   - name: RIVULET_VPN_REQUIRED
     services:
       - web
@@ -22,9 +38,19 @@ environment:
       - "true"
       - "false"
     note: >-
-      Fail-closed kill switch (enabled by default). When true, Rivulet refuses
-      all web and API requests (HTTP 503) if the selected VPN is disconnected or
-      unreachable.
+      Fail-closed gate (enabled by default). When true, Rivulet refuses all web
+      and API requests (HTTP 503) if the selected VPN is down.
+  - name: WARP_LICENSE_KEY
+    services:
+      - vpn
+    note: >-
+      Optional WARP+ license key for tunnel mode with warp.
+  - name: ADGUARD_LOCATION
+    services:
+      - vpn
+    note: >-
+      Optional AdGuard VPN location (e.g. DE, Amsterdam, US) for tunnel mode.
+      Leave empty for fastest location.
   - name: RIVULET_HWACCEL
     services:
       - server
@@ -81,7 +107,7 @@ name: Rivulet Engine
 tagline: Stremio Web + pure-Go streaming engine pre-wired on one URL
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-rivulet/icon.svg
 category: media
-version: "0.38.2-web.2"
+version: "0.38.2-web.3"
 port: 11472
 description: >-
   Rivulet Engine is an open-source, pure-Go, IPv6-capable streaming server
@@ -116,11 +142,11 @@ repo: https://github.com/rivulet-kodi/rivulet-engine
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  0.38.2-web.2: Adds built-in VPN selector (RIVULET_VPN_PROVIDER: adguard-vpn,
-  warp, custom, none) and fail-closed VPN gate (RIVULET_VPN_REQUIRED=true by
-  default). Both ports 11472 (Stremio Web) and 11470 (API) return HTTP 503 if
-  the selected VPN proxy is disconnected, and automatically resume once it
-  reconnects. Also exposes /vpn-status.
+  0.38.2-web.3: Adds full-tunnel VPN mode (RIVULET_VPN_MODE=tunnel) with a
+  kernel-enforced UID 1000 iptables kill switch supporting both Cloudflare WARP
+  (zero-login default) and AdGuard VPN (login via /vpn/), hiding ALL TCP/UDP
+  P2P traffic from your ISP. Still supports proxy mode (trackers/metadata only)
+  and off mode.
 dependencies: []
 path: ""
 defaultUsername: ""
