@@ -24,7 +24,7 @@ name: DevDeck Nix
 tagline: Declarative Nix desktop launcher, nixpkgs store & flake.nix / Dockerfile exporter
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-devdeck-nix/icon.svg
 category: developer
-version: "0.1.0"
+version: "0.1.1"
 port: 7691
 description: >-
   DevDeck Nix is a self-contained declarative Nix workspace on a minimal Debian
@@ -49,7 +49,8 @@ repo: https://github.com/gsingh704/umbrel-app-store
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  0.1.0: Initial release of DevDeck Nix with persistent /nix store, declarative
+  0.1.1: Fix first-boot /nix directory ownership when Docker creates the bind
+  mount as root. Also includes 0.1.0: Initial release of DevDeck Nix with persistent /nix store, declarative
   flake.nix management, rollback & garbage collection, standalone Dockerfile /
   flake.nix / compose.yaml export, and built-in Antigravity CLI Remote Control
   daemon supervisor.

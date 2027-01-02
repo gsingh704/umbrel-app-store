@@ -4,6 +4,16 @@ set -euo pipefail
 export HOME="${HOME:-/home/coder}"
 export DATA_DIR="${DATA_DIR:-/data}"
 
+# Ensure bind-mounted directories are writable by coder (1000:1000) on first boot.
+for dir in "$DATA_DIR" /nix; do
+  if [ ! -d "$dir" ]; then
+    sudo mkdir -p "$dir"
+  fi
+  if [ ! -w "$dir" ]; then
+    sudo chown 1000:1000 "$dir"
+  fi
+done
+
 mkdir -p "$DATA_DIR/generations" "$HOME/.local/bin"
 
 # First boot into a fresh persistent /nix volume: seed from baked-in single-user Nix store.
