@@ -542,7 +542,8 @@ function renderConfigPackages() {
 }
 
 function addCfgPkg(source, raw) {
-  const list = source === "aur" ? state.draftConfig.aurPackages : state.draftConfig.pacmanPackages;
+  if (!Array.isArray(state.draftConfig.pacmanPackages)) state.draftConfig.pacmanPackages = [];
+  const list = state.draftConfig.pacmanPackages;
   raw.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean).forEach((p) => {
     if (!list.includes(p)) list.push(p);
   });

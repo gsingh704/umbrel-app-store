@@ -25,6 +25,29 @@ if [ ! -d /nix/store ] || [ -z "$(ls -A /nix/store 2>/dev/null || true)" ]; then
   fi
 fi
 
-export PATH="$DATA_DIR/profile/bin:/nix/var/nix/profiles/default/bin:$HOME/.nix-profile/bin:$HOME/.local/bin:$PATH"
+# Resolve seeded single-user Nix binary & CA bundle even when /home/coder is bind-mounted.
+NIX_BIN_DIR=""
+for cand in "$HOME/.nix-profile/bin" /nix/var/nix/profiles/default/bin /nix/store/*-nix-*/bin; do
+  if [ -x "$cand/nix" ]; then
+    NIX_BIN_DIR="$cand"
+    break
+  fi
+done
+
+if [ -z "${NIX_SSL_CERT_FILE:-}" ]; then
+  for cert in /nix/store/*-nss-cacert-*/etc/ssl/certs/ca-bundle.crt /etc/ssl/certs/ca-certificates.crt; do
+    if [ -r "$cert" ]; then
+      export NIX_SSL_CERT_FILE="$cert"
+      break
+    fi
+  done
+fi
+
+EXTRA_PATH="$DATA_DIR/profile/bin"
+[ -n "$NIX_BIN_DIR" ] && EXTRA_PATH="$EXTRA_PATH:$NIX_BIN_DIR"
+EXTRA_PATH="$EXTRA_PATH:$HOME/.local/bin"
+export PATH="$EXTRA_PATH:$PATH"
+
+echo "[devdeck-nix] PATH nix=$(command -v nix || echo MISSING)"
 
 exec /usr/local/bin/devdeck-nix
