@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"devdeck/internal/agydaemon"
 	"devdeck/internal/gui"
 	"devdeck/internal/packages"
 	"devdeck/internal/runner"
@@ -23,7 +24,7 @@ import (
 //go:embed web/*
 var webFS embed.FS
 
-var appVersion = "0.2.12"
+var appVersion = "0.2.13"
 
 type LintTip struct {
 	Level   string `json:"level"`
@@ -47,6 +48,8 @@ func main() {
 	defer guiMgr.StopAll()
 	webMgr := webproc.NewManager()
 	defer webMgr.StopAll()
+	agySup := agydaemon.New(s, logs)
+	defer agySup.StopLoop()
 
 	archOK := runner.DetectArch()
 	useMock := !archOK
@@ -66,7 +69,10 @@ func main() {
 		log.Printf("DevDeck running in SELF-CONTAINED Arch mode")
 		// After an Umbrel container update, /usr is fresh — automatically reinstall any saved
 		// pacman/Chaotic-AUR/AUR packages missing from the container so nothing feels wiped!
-		go autoSyncMissingPackages(s, r, logs)
+		go func() {
+			autoSyncMissingPackages(s, r, logs)
+			agySup.StartLoop()
+		}()
 	}
 
 	mux := http.NewServeMux()
@@ -85,6 +91,45 @@ func main() {
 			"dirty":         sys.Dirty,
 			"activeApps":    active,
 		})
+	})
+
+	mux.HandleFunc("GET /api/agy/daemon/status", func(w http.ResponseWriter, req *http.Request) {
+		writeJSON(w, http.StatusOK, agySup.Status(req.Context()))
+	})
+
+	mux.HandleFunc("POST /api/agy/daemon/start", func(w http.ResponseWriter, req *http.Request) {
+		var body struct {
+			InstanceName string `json:"instanceName"`
+		}
+		_ = json.NewDecoder(req.Body).Decode(&body)
+		st, err := agySup.Start(req.Context(), body.InstanceName)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "status": st})
+			return
+		}
+		writeJSON(w, http.StatusOK, st)
+	})
+
+	mux.HandleFunc("POST /api/agy/daemon/restart", func(w http.ResponseWriter, req *http.Request) {
+		var body struct {
+			InstanceName string `json:"instanceName"`
+		}
+		_ = json.NewDecoder(req.Body).Decode(&body)
+		st, err := agySup.Restart(req.Context(), body.InstanceName)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "status": st})
+			return
+		}
+		writeJSON(w, http.StatusOK, st)
+	})
+
+	mux.HandleFunc("POST /api/agy/daemon/stop", func(w http.ResponseWriter, req *http.Request) {
+		st, err := agySup.Stop(req.Context())
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "status": st})
+			return
+		}
+		writeJSON(w, http.StatusOK, st)
 	})
 
 	mux.HandleFunc("POST /api/apps/{name}/restart", func(w http.ResponseWriter, req *http.Request) {
@@ -125,6 +170,7 @@ func main() {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
 		}
+		agySup.Reconcile()
 		writeJSON(w, http.StatusOK, detail)
 	})
 

@@ -401,6 +401,27 @@
           </select>
         </label>
         <p class="modal-hint">Passed via <code>--settings</code> for this session only (does not modify <code>settings.json</code>).</p>
+
+        <div class="daemon-box">
+          <div class="daemon-head">
+            <div class="modal-section-title">Always-on Remote Control daemon</div>
+            <span class="daemon-badge stopped" id="agyDaemonBadge">checking…</span>
+          </div>
+          <label class="check-row">
+            <input type="checkbox" id="agyDaemonEnabled" />
+            <span>Auto-start daemon when DevDeck boots (no tab needed)</span>
+          </label>
+          <label class="field">
+            <span>Instance name</span>
+            <input type="text" id="agyDaemonName" class="input mono" placeholder="devdeck-agy" />
+          </label>
+          <div class="daemon-controls">
+            <button class="btn ghost sm" type="button" id="btnAgyDaemonStart">Start</button>
+            <button class="btn ghost sm" type="button" id="btnAgyDaemonRestart">Restart</button>
+            <button class="btn ghost sm" type="button" id="btnAgyDaemonStop">Stop</button>
+          </div>
+          <p class="modal-hint" id="agyDaemonMeta"></p>
+        </div>
       </div>
 
       <details class="modal-details" id="appModalAdvanced">

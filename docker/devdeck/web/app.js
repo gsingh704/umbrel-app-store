@@ -14,6 +14,7 @@ const state = {
   modalEnvVars: [],
   logSource: null,
   pollTimer: null,
+  agyDaemonTimer: null,
 };
 
 // Map common Arch packages to authentic Lucide icon names
@@ -329,10 +330,81 @@ function renderModalEnvRows() {
 function updateModalEnv(i, k, v) { state.modalEnvVars[i][k] = v; }
 function removeModalEnv(i) { state.modalEnvVars.splice(i, 1); renderModalEnvRows(); }
 
+function renderAgyDaemonStatus(st) {
+  const badge = $("agyDaemonBadge");
+  const meta = $("agyDaemonMeta");
+  if (!badge || !meta || !st) return;
+  const rawState = st.state || "stopped";
+  const labelMap = {
+    active: "active",
+    stopped: "stopped",
+    not_signed_in: "not signed in",
+    missing: "agy missing",
+  };
+  badge.className = `daemon-badge ${rawState}`;
+  badge.textContent = labelMap[rawState] || rawState;
+  const parts = [];
+  if (st.state === "active" && st.activeName) parts.push(`Running as ${st.activeName}`);
+  else if (st.message) parts.push(st.message);
+  if (st.account) parts.push(st.account);
+  if (st.lastError) parts.push(`Last error: ${st.lastError}`);
+  meta.textContent = parts.join(" · ");
+}
+
+async function refreshAgyDaemonStatus() {
+  try {
+    const st = await api("/api/agy/daemon/status");
+    renderAgyDaemonStatus(st);
+  } catch (err) {
+    renderAgyDaemonStatus({ state: "stopped", message: `Status check failed: ${err.message}` });
+  }
+}
+
+function stopAgyDaemonPolling() {
+  if (state.agyDaemonTimer) {
+    clearInterval(state.agyDaemonTimer);
+    state.agyDaemonTimer = null;
+  }
+}
+
+function startAgyDaemonPolling() {
+  stopAgyDaemonPolling();
+  refreshAgyDaemonStatus();
+  state.agyDaemonTimer = setInterval(refreshAgyDaemonStatus, 4000);
+}
+
+async function agyDaemonAction(action) {
+  const name = $("agyDaemonName").value.trim() || "devdeck-agy";
+  const btns = [$("btnAgyDaemonStart"), $("btnAgyDaemonRestart"), $("btnAgyDaemonStop")];
+  btns.forEach((b) => { if (b) b.disabled = true; });
+  try {
+    const res = await fetch(`api/agy/daemon/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ instanceName: name }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data.status) renderAgyDaemonStatus(data.status);
+    else if (data.state) renderAgyDaemonStatus(data);
+    if (!res.ok) {
+      toast(data.error || `Daemon ${action} failed`, 4000);
+    } else {
+      toast(action === "stop" ? "Remote Control daemon stopped" : `Remote Control daemon ${action === "restart" ? "restarted" : "started"} as ${name}`);
+    }
+  } catch (err) {
+    toast(`Daemon ${action} failed: ${err.message}`, 4000);
+  } finally {
+    btns.forEach((b) => { if (b) b.disabled = false; });
+    refreshAgyDaemonStatus();
+  }
+}
+
 function syncAgySectionVisibility() {
   if (!state.selectedApp) return;
   const show = isAgyApp(state.selectedApp.name, $("appModalCmdInput").value);
   $("appModalAgySection").classList.toggle("hidden", !show);
+  if (show) startAgyDaemonPolling();
+  else stopAgyDaemonPolling();
 }
 
 function openAppModal(name, source) {
@@ -361,6 +433,9 @@ function openAppModal(name, source) {
   $("appModalToolPerm").value = opts.toolPermission || "";
   $("appModalNonWorkspace").value = opts.allowNonWorkspaceAccess || "";
   $("appModalArtifactPolicy").value = opts.artifactReviewPolicy || "";
+  const daemonCfg = state.draftConfig.agyDaemon || {};
+  $("agyDaemonEnabled").checked = !!daemonCfg.enabled;
+  $("agyDaemonName").value = daemonCfg.instanceName || "devdeck-agy";
   $("appModalExtraArgs").value = opts.extraArgs || "";
   state.modalEnvVars = (opts.envVars || []).map((ev) => ({ key: ev.key || "", value: ev.value || "" }));
   renderModalEnvRows();
@@ -379,6 +454,7 @@ function openAppModal(name, source) {
 }
 
 function closeAppModal() {
+  stopAgyDaemonPolling();
   $("appModal").classList.add("hidden");
   state.selectedApp = null;
   state.modalEnvVars = [];
@@ -826,6 +902,9 @@ $("btnGoStore").addEventListener("click", () => setView("store"));
 $("btnCloseLogs").addEventListener("click", () => $("logSheet").classList.add("hidden"));
 $("btnClearLogs").addEventListener("click", () => { $("logBody").textContent = ""; });
 $("btnCloseAppModal").addEventListener("click", closeAppModal);
+$("btnAgyDaemonStart").addEventListener("click", () => agyDaemonAction("start"));
+$("btnAgyDaemonRestart").addEventListener("click", () => agyDaemonAction("restart"));
+$("btnAgyDaemonStop").addEventListener("click", () => agyDaemonAction("stop"));
 $("appModalMode").addEventListener("change", (e) => {
   const isWeb = e.target.value === "web";
   $("appModalPortWrap").classList.toggle("hidden", !isWeb);
@@ -869,6 +948,10 @@ $("btnSaveAppMeta").addEventListener("click", async () => {
     if (nw) options.allowNonWorkspaceAccess = nw;
     const ap = $("appModalArtifactPolicy").value;
     if (ap) options.artifactReviewPolicy = ap;
+    state.draftConfig.agyDaemon = {
+      enabled: $("agyDaemonEnabled").checked,
+      instanceName: $("agyDaemonName").value.trim() || "devdeck-agy",
+    };
   }
   const extraArgs = $("appModalExtraArgs").value.trim();
   if (extraArgs) options.extraArgs = extraArgs;

@@ -149,6 +149,12 @@ func MergeEnv(base, overrides []string) []string {
 	return out
 }
 
+// AgyDaemonConfig controls the built-in always-on `agy remote-control` daemon supervisor.
+type AgyDaemonConfig struct {
+	Enabled      bool   `json:"enabled"`
+	InstanceName string `json:"instanceName,omitempty"`
+}
+
 // ArchConfig holds every declarative Dockerfile + Compose setting for the single Arch system.
 type ArchConfig struct {
 	Name           string             `json:"name"`
@@ -171,6 +177,7 @@ type ArchConfig struct {
 	AURPackages    []string           `json:"aurPackages"`
 	EnvVars        []EnvVar           `json:"envVars"`
 	AppMeta        map[string]AppMeta `json:"appMeta"`
+	AgyDaemon      AgyDaemonConfig    `json:"agyDaemon"`
 	CustomRun      string             `json:"customRun"`
 }
 
@@ -208,6 +215,7 @@ func DefaultConfig() ArchConfig {
 			"unzip":      {Mode: "terminal", Cmd: "unzip", Pinned: boolPtr(false)},
 			"openssh":    {Mode: "terminal", Cmd: "ssh", Pinned: boolPtr(false)},
 		},
+		AgyDaemon: AgyDaemonConfig{Enabled: false, InstanceName: "devdeck-agy"},
 		CustomRun: "",
 	}
 }
@@ -506,6 +514,9 @@ func NormalizeConfig(c ArchConfig) ArchConfig {
 	}
 	if c.AppMeta == nil {
 		c.AppMeta = map[string]AppMeta{}
+	}
+	if strings.TrimSpace(c.AgyDaemon.InstanceName) == "" {
+		c.AgyDaemon.InstanceName = "devdeck-agy"
 	}
 	return c
 }

@@ -7,7 +7,7 @@ services:
       APP_PORT: 7690
 
   server:
-    image: ghcr.io/gsingh704/devdeck:0.2.12
+    image: ghcr.io/gsingh704/devdeck:0.2.13
     hostname: devdeck-agy
     restart: always
     init: true

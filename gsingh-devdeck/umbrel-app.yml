@@ -24,7 +24,7 @@ name: DevDeck
 tagline: Self-contained Arch Linux desktop launcher, pacman/AUR store & Dockerfile editor
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-devdeck/icon.svg
 category: developer
-version: "0.2.12"
+version: "0.2.13"
 port: 7690
 description: >-
   DevDeck is a single self-contained Arch Linux container (zero docker.sock,
@@ -48,7 +48,10 @@ repo: https://github.com/gsingh704/umbrel-app-store
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  0.2.12: Shows the running DevDeck version badge in the top header bar
+  0.2.13: Built-in always-on Antigravity CLI Remote Control daemon supervisor
+  with modal toggle (off by default), configurable exact instance name (default
+  devdeck-agy), live status badge, and Start / Restart / Stop controls. Also
+  includes 0.2.12: Shows the running DevDeck version badge in the top header bar
   (served from /api/health). Also includes 0.2.11: collapsible "Other installed
   CLI tools" section on Home with quick-open and gear/pin actions, and stable
   container hostname (devdeck-agy) for interactive agy Remote Control sessions.
