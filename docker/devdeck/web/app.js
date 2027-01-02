@@ -208,7 +208,7 @@ function appLabel(name, meta) {
 function appIconHTML(name, fallbackLucide = "package") {
   const safe = escapeHtml(name);
   const luc = escapeHtml(fallbackLucide);
-  return `<img class="app-logo" src="api/apps/${encodeURIComponent(name)}/icon?v=0210" alt="${safe}" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-block'" /><i data-lucide="${luc}" style="display:none"></i>`;
+  return `<img class="app-logo" src="api/apps/${encodeURIComponent(name)}/icon?v=0211" alt="${safe}" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-block'" /><i data-lucide="${luc}" style="display:none"></i>`;
 }
 
 function renderHome() {
@@ -223,7 +223,8 @@ function renderHome() {
     ...aur.map((name) => ({ name, source: "aur" })),
   ];
   const pinned = all.filter((a) => isPinned(a.name, c.appMeta && c.appMeta[a.name]));
-  const hiddenCount = all.length - pinned.length;
+  const hidden = all.filter((a) => !isPinned(a.name, c.appMeta && c.appMeta[a.name]));
+  const hiddenCount = hidden.length;
 
   const lastSync = state.system?.lastBuildAt
     ? `<span class="spec-chip">synced ${new Date(state.system.lastBuildAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>`
@@ -269,6 +270,31 @@ function renderHome() {
         <span class="tile-label">App Store</span>
       </button>
     </div>`;
+
+  const hiddenSection = $("hiddenToolsSection");
+  if (hiddenSection) {
+    hiddenSection.classList.toggle("hidden", hidden.length === 0);
+    $("hiddenToolsTitle").textContent = `Other installed CLI tools (${hidden.length})`;
+    $("hiddenToolsGrid").innerHTML = hidden.map((app) => {
+      const cat = catalogMap.get(app.name);
+      const icon = APP_ICONS[app.name] || (cat && cat.icon) || "terminal";
+      const meta = (c.appMeta && c.appMeta[app.name]) || {};
+      const label = appLabel(app.name, meta.label ? meta : (cat ? { label: cat.label } : {}));
+      const href = `apps/${encodeURIComponent(app.name)}`;
+      const srcTag = app.source === "aur" ? `<span class="repo-tag aur">aur</span>` : "";
+      return `
+        <div class="hidden-tool-wrap">
+          <a class="hidden-tool-chip" href="${href}" target="_blank" rel="noopener" title="Open ${escapeHtml(label)} in new tab">
+            <span class="hidden-tool-icon">${appIconHTML(app.name, icon)}</span>
+            <span class="hidden-tool-name">${escapeHtml(label)}</span>
+            ${srcTag}
+          </a>
+          <button class="hidden-tool-gear" type="button" title="Configure or pin ${escapeHtml(label)}" onclick="openAppModal('${escapeHtml(app.name)}','${app.source}')">
+            <i data-lucide="settings-2"></i>
+          </button>
+        </div>`;
+    }).join("");
+  }
   renderIcons();
 }
 

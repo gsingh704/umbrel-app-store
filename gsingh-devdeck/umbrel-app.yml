@@ -24,7 +24,7 @@ name: DevDeck
 tagline: Self-contained Arch Linux desktop launcher, pacman/AUR store & Dockerfile editor
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-devdeck/icon.svg
 category: developer
-version: "0.2.10"
+version: "0.2.11"
 port: 7690
 description: >-
   DevDeck is a single self-contained Arch Linux container (zero docker.sock,
@@ -48,13 +48,10 @@ repo: https://github.com/gsingh704/umbrel-app-store
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  0.2.10: Adds per-app launch settings in the tile gear modal — including
-  Antigravity CLI (--dangerously-skip-permissions, --remote-control, and
-  session-only --settings overrides for toolPermission, allowNonWorkspaceAccess,
-  and artifactReviewPolicy), generic extra arguments, environment overrides,
-  and a one-click Restart button for active terminal/web sessions. Fixes the
-  code-server icon back to the official blue VS Code ribbon and maps
-  antigravity-cli to the agy binary by default.
+  0.2.11: Adds a collapsible "Other installed CLI tools" section on Home listing
+  unpinned/system packages with quick-open and gear/pin actions, and sets a
+  stable container hostname (devdeck-agy) so interactive agy Remote Control
+  sessions use devdeck-agy-<session> instead of the random container ID.
 dependencies: []
 path: ""
 defaultUsername: ""

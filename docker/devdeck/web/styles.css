@@ -276,6 +276,105 @@ html, body {
   white-space: nowrap;
 }
 
+.home-hidden-tools {
+  margin-top: 18px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.home-hidden-tools summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  padding: 2px 0;
+}
+.home-hidden-tools summary::-webkit-details-marker { display: none; }
+.home-hidden-tools summary:hover { color: var(--text-2); }
+.home-hidden-tools summary svg.chev {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.14s ease;
+}
+.home-hidden-tools[open] summary svg.chev { transform: rotate(90deg); }
+.hidden-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.hidden-tool-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.hidden-tool-chip {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 30px 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  text-decoration: none;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  transition: border-color 0.12s, background 0.12s, color 0.12s;
+}
+.hidden-tool-chip:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.hidden-tool-icon {
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.hidden-tool-icon img.app-logo {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+.hidden-tool-icon svg.lucide { width: 14px; height: 14px; color: var(--muted); }
+.hidden-tool-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hidden-tool-gear {
+  position: absolute;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0.65;
+  transition: opacity 0.12s, color 0.12s, border-color 0.12s, background 0.12s;
+}
+.hidden-tool-gear svg.lucide { width: 11px; height: 11px; }
+.hidden-tool-gear:hover {
+  opacity: 1;
+  color: var(--text);
+  background: var(--topbar);
+  border-color: var(--border);
+}
+
 .home-foot-bar {
   margin-top: 8px;
   padding-top: 16px;

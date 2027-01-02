@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>DevDeck</title>
-  <link rel="stylesheet" href="styles.css?v=0210" />
+  <link rel="stylesheet" href="styles.css?v=0211" />
 </head>
 <body>
   <div class="desktop">
@@ -55,6 +55,14 @@
           </div>
 
           <div class="app-grid" id="appGrid"></div>
+
+          <details class="home-hidden-tools hidden" id="hiddenToolsSection">
+            <summary>
+              <i data-lucide="chevron-right" class="chev"></i>
+              <span id="hiddenToolsTitle">Other installed tools</span>
+            </summary>
+            <div class="hidden-tools-grid" id="hiddenToolsGrid"></div>
+          </details>
 
           <div class="home-foot-bar">
             <div class="engine-note" id="engineNote">
@@ -452,7 +460,7 @@
 
   <div class="toast hidden" id="toast" role="status"></div>
   <script src="vendor/lucide.min.js"></script>
-  <script src="catalog.js?v=0210"></script>
-  <script src="app.js?v=0210"></script>
+  <script src="catalog.js?v=0211"></script>
+  <script src="app.js?v=0211"></script>
 </body>
 </html>
