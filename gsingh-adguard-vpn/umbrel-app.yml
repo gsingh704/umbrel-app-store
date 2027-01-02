@@ -15,15 +15,15 @@ environment:
     services:
       - server
     note: >-
-      Optional SOCKS5 username. Set both username and password to bind the
-      SOCKS5 proxy on 0.0.0.0:1081 for LAN/other Umbrel apps (AdGuard VPN CLI
-      requires auth for non-localhost bindings). Leave empty for loopback-only.
+      Optional SOCKS5 username. Leave both user and password empty for
+      automatic zero-config LAN SOCKS5 on port 1081 (via built-in internal
+      relay), or set both to require authentication on 0.0.0.0:1081.
   - name: ADGUARD_SOCKS_PASS
     services:
       - server
     note: >-
-      Optional SOCKS5 password (required alongside ADGUARD_SOCKS_USER to expose
-      port 1081 on your LAN).
+      Optional SOCKS5 password (set alongside ADGUARD_SOCKS_USER to require
+      authentication on port 1081).
   - name: ADGUARD_PROTOCOL
     services:
       - server
@@ -38,7 +38,7 @@ name: AdGuard VPN
 tagline: Official AdGuard VPN CLI with web control UI & SOCKS5/TUN gateway
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-adguard-vpn/icon.svg
 category: networking
-version: "0.1.0"
+version: "0.1.1"
 port: 7702
 description: >-
   Run the official AdGuard VPN CLI (v1.9.4) as a standalone Umbrel app with a
@@ -60,10 +60,11 @@ description: >-
   - Persistent auth tokens & configuration under app data
 
 
-  Note: AdGuard VPN CLI requires username and password when binding SOCKS5 on
-  0.0.0.0 for LAN/other apps (set ADGUARD_SOCKS_USER and ADGUARD_SOCKS_PASS in
-  App Settings). Note also that AdGuard VPN does not support port forwarding,
-  and raw BitTorrent P2P UDP traffic bypasses SOCKS5 proxies.
+  Note: By default port 1081 is automatically exposed to your LAN/other Umbrel
+  apps via a built-in loopback relay (no manual auth needed). Set
+  ADGUARD_SOCKS_USER and ADGUARD_SOCKS_PASS in App Settings if you want
+  authentication. AdGuard VPN does not support port forwarding, and raw
+  BitTorrent P2P UDP traffic bypasses SOCKS5 proxies.
 developer: Gurjant Singh
 website: https://github.com/gsingh704/umbrel-app-store
 submitter: Gurjant Singh
@@ -72,9 +73,10 @@ repo: https://github.com/AdguardTeam/AdGuardVPNCLI
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  0.1.0: Initial Umbrel package bundling official AdGuard VPN CLI v1.9.4 with a
-  zero-dependency Go web control panel on port 7702, device-code login flow,
-  location selector, exit IP check, and SOCKS5 proxy on port 1081.
+  0.1.1: Automatic zero-config LAN SOCKS5 relay on 0.0.0.0:1081 (works with
+  Rivulet and other apps without requiring ADGUARD_SOCKS_USER/PASS) and
+  disables the harmless System DNS warning in SOCKS mode. Optional
+  username/password auth is still supported via App Settings.
 dependencies: []
 path: ""
 defaultUsername: ""

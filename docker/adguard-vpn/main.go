@@ -8,17 +8,19 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
-const appVersion = "0.1.0"
+const appVersion = "0.1.1"
 
 var (
 	ansiRe     = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
@@ -40,9 +42,11 @@ type loginState struct {
 }
 
 var (
-	login   = &loginState{}
-	logsMu  sync.Mutex
-	appLogs []string
+	login            = &loginState{}
+	logsMu           sync.Mutex
+	appLogs          []string
+	socksBackendPort = "1081"
+	relayEnabled     = false
 )
 
 func addLog(line string) {
@@ -90,6 +94,37 @@ func runCLI(timeout time.Duration, args ...string) (string, error) {
 	return out, err
 }
 
+func startTCPRelay(listenAddr, targetAddr string) {
+	go func() {
+		ln, err := net.Listen("tcp", listenAddr)
+		if err != nil {
+			addLog("SOCKS5 relay listen error on " + listenAddr + ": " + err.Error())
+			return
+		}
+		addLog("SOCKS5 LAN relay listening on " + listenAddr + " -> " + targetAddr)
+		for {
+			src, err := ln.Accept()
+			if err != nil {
+				addLog("SOCKS5 relay accept error: " + err.Error())
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				dst, err := net.DialTimeout("tcp", targetAddr, 5*time.Second)
+				if err != nil {
+					return
+				}
+				defer dst.Close()
+				go func() {
+					_, _ = io.Copy(dst, c)
+					_ = dst.Close()
+				}()
+				_, _ = io.Copy(c, dst)
+			}(src)
+		}
+	}()
+}
+
 func applyStartupConfig() {
 	mode := strings.ToUpper(envOr("ADGUARD_MODE", "SOCKS"))
 	if mode != "SOCKS" && mode != "TUN" {
@@ -108,10 +143,12 @@ func applyStartupConfig() {
 	if out, err := runCLI(10*time.Second, "config", "set-mode", mode); err != nil {
 		addLog("set-mode error: " + out)
 	}
-	if out, err := runCLI(10*time.Second, "config", "set-socks-port", socksPort); err != nil {
-		addLog("set-socks-port error: " + out)
-	}
 	if socksUser != "" && socksPass != "" {
+		socksBackendPort = socksPort
+		relayEnabled = false
+		if out, err := runCLI(10*time.Second, "config", "set-socks-port", socksPort); err != nil {
+			addLog("set-socks-port error: " + out)
+		}
 		if out, err := runCLI(10*time.Second, "config", "set-socks-username", socksUser); err != nil {
 			addLog("set-socks-username error: " + out)
 		}
@@ -123,9 +160,23 @@ func applyStartupConfig() {
 		}
 		addLog("Configured authenticated SOCKS5 on 0.0.0.0:" + socksPort)
 	} else {
+		pNum, err := strconv.Atoi(socksPort)
+		if err != nil || pNum <= 0 || pNum >= 65535 {
+			pNum = 1081
+			socksPort = "1081"
+		}
+		internalPort := strconv.Itoa(pNum + 1)
+		socksBackendPort = internalPort
+		relayEnabled = true
 		_, _ = runCLI(10*time.Second, "config", "clear-socks-auth")
-		_, _ = runCLI(10*time.Second, "config", "set-socks-host", "127.0.0.1")
-		addLog("Configured loopback-only SOCKS5 on 127.0.0.1:" + socksPort + " (set ADGUARD_SOCKS_USER & ADGUARD_SOCKS_PASS to expose on LAN)")
+		if out, err := runCLI(10*time.Second, "config", "set-socks-host", "127.0.0.1"); err != nil {
+			addLog("set-socks-host error: " + out)
+		}
+		if out, err := runCLI(10*time.Second, "config", "set-socks-port", internalPort); err != nil {
+			addLog("set-socks-port error: " + out)
+		}
+		startTCPRelay("0.0.0.0:"+socksPort, "127.0.0.1:"+internalPort)
+		addLog("Auto-exposed SOCKS5 on 0.0.0.0:" + socksPort + " via internal relay -> 127.0.0.1:" + internalPort)
 	}
 	if proto == "auto" || proto == "http2" || proto == "quic" {
 		_, _ = runCLI(10*time.Second, "config", "set-protocol", proto)
@@ -139,16 +190,15 @@ func applyStartupConfig() {
 }
 
 func checkProxyTrace() map[string]any {
-	socksPort := envOr("ADGUARD_SOCKS_PORT", "1081")
 	socksUser := strings.TrimSpace(os.Getenv("ADGUARD_SOCKS_USER"))
 	socksPass := strings.TrimSpace(os.Getenv("ADGUARD_SOCKS_PASS"))
 	mode := strings.ToUpper(envOr("ADGUARD_MODE", "SOCKS"))
 
 	args := []string{"-fsS", "--max-time", "6"}
 	if mode == "SOCKS" {
-		proxyURL := "socks5h://127.0.0.1:" + socksPort
+		proxyURL := "socks5h://127.0.0.1:" + socksBackendPort
 		args = append(args, "-x", proxyURL)
-		if socksUser != "" && socksPass != "" {
+		if !relayEnabled && socksUser != "" && socksPass != "" {
 			args = append(args, "--proxy-user", socksUser+":"+socksPass)
 		}
 	}
@@ -341,6 +391,7 @@ func main() {
 			"mode":         strings.ToUpper(envOr("ADGUARD_MODE", "SOCKS")),
 			"socks_port":   envOr("ADGUARD_SOCKS_PORT", "1081"),
 			"socks_auth":   authEnabled,
+			"socks_relay":  relayEnabled,
 			"socks_user":   socksUser,
 			"login":        ls,
 			"trace":        trace,
@@ -630,11 +681,10 @@ async function refresh(withTrace) {
   document.getElementById('modeSel').value = d.mode;
 
   const userPart = d.socks_auth ? (encodeURIComponent(d.socks_user) + ':<password>@') : '';
-  const targetHost = d.socks_auth ? host : '127.0.0.1';
-  document.getElementById('socksUrl').textContent = 'socks5://' + userPart + targetHost + ':' + d.socks_port;
+  document.getElementById('socksUrl').textContent = 'socks5://' + userPart + host + ':' + d.socks_port;
   document.getElementById('authNote').textContent = d.socks_auth
     ? 'Authenticated LAN SOCKS5 enabled on 0.0.0.0:' + d.socks_port + '. Replace <password> with ADGUARD_SOCKS_PASS.'
-    : 'Loopback-only (127.0.0.1:' + d.socks_port + '). Set ADGUARD_SOCKS_USER and ADGUARD_SOCKS_PASS in Umbrel App Settings to expose to other apps/LAN.';
+    : 'Automatically exposed on 0.0.0.0:' + d.socks_port + ' (no password, LAN/Docker mode via built-in relay). Set ADGUARD_SOCKS_USER and ADGUARD_SOCKS_PASS in App Settings if you want auth.';
 
   if (d.trace) {
     document.getElementById('exitIp').textContent = d.trace.ok ? (d.trace.ip || '—') : 'ERR';
