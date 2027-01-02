@@ -257,7 +257,7 @@ function appIconHTML(name, fallbackLucide = "package") {
   if (!BUNDLED_ICONS.has(resolved)) {
     return `<i data-lucide="${luc}"></i>`;
   }
-  return `<img class="app-logo" src="api/apps/${encodeURIComponent(resolved)}/icon?v=017" alt="${safe}" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-block'" /><i data-lucide="${luc}" style="display:none"></i>`;
+  return `<img class="app-logo" src="api/apps/${encodeURIComponent(resolved)}/icon?v=018" alt="${safe}" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-block'" /><i data-lucide="${luc}" style="display:none"></i>`;
 }
 
 function renderHome() {

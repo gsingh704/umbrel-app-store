@@ -24,7 +24,7 @@ name: DevDeck Nix
 tagline: Declarative Nix desktop launcher, nixpkgs store & flake.nix / Dockerfile exporter
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-devdeck-nix/icon.svg
 category: developer
-version: "0.1.7"
+version: "0.1.8"
 port: 7691
 description: >-
   DevDeck Nix is a self-contained declarative Nix workspace on a minimal Debian
@@ -49,7 +49,10 @@ repo: https://github.com/gsingh704/umbrel-app-store
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  0.1.7: Mobile-first responsive UI — fixed thumb-friendly bottom tab bar,
+  0.1.8: Visually verified desktop & mobile polish — hug gear icon to tile
+  corner on all viewports, right-fade mask on scrollable category strip,
+  padding-right on mobile selects, and breathable 3-up tile labels. Also
+  includes 0.1.7: Mobile-first responsive UI — fixed thumb-friendly bottom tab bar,
   compact top header, safe-area insets, always-visible touch gear buttons on
   Home tiles, 3-up mobile app grid, scrollable category/tab strips,
   bottom-sheet app modal, stacked mobile forms & env rows, 16px inputs to
