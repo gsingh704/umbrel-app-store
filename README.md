@@ -21,6 +21,9 @@ Personal Community App Store for [umbrelOS](https://umbrel.com) (`id: gsingh`).
 | **agy CLI** | `gsingh-agy-cli` | `7681` | Launches Google Antigravity CLI (`agy`) directly with automatic Remote Control (`umbrel-agy`) and optional `AGY_YOLO_MODE` toggle (off by default). |
 | **Android Tools** | `gsingh-android-tools` | `7682` | `adb`, `fastboot`, OpenJDK 21, and Android SDK `cmdline-tools` under `/home/coder/android`. |
 | **DevDeck** | `gsingh-devdeck` | `7690` | Self-contained Arch Linux desktop launcher: pinned app grid with per-app `ttyd` terminals, live `pacman`/AUR App Store, and declarative Dockerfile editor. |
+| **Rivulet Engine** | `gsingh-rivulet` | `11470` | Pure-Go IPv6-capable streaming server drop-in for Stremio clients (VAAPI `/dev/dri`, pinned BT port `11471`, optional HTTPS `12470`, and `RIVULET_BT_PROXY`). |
+| **Cloudflare WARP Proxy** | `gsingh-warp` | `7701` | Standalone SOCKS5 & HTTP proxy on port `1080` (`caomingjun/warp`) with a live `cdn-cgi/trace` status UI. |
+| **AdGuard VPN** | `gsingh-adguard-vpn` | `7702` | Official AdGuard VPN CLI (`v1.9.4`) with browser device-code login, location picker, SOCKS5 (`1081`) / TUN mode, and exit IP check. |
 
 ## Shared Dev Home (`/Home/Dev`)
 

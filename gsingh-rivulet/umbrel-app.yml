@@ -1,0 +1,90 @@
+manifestVersion: 1.1
+id: gsingh-rivulet
+environment:
+  - name: RIVULET_HWACCEL
+    services:
+      - server
+    default: "vaapi"
+    options:
+      - "vaapi"
+      - "qsv"
+      - "nvenc"
+      - "auto"
+      - "none"
+    note: >-
+      Hardware acceleration backend for FFmpeg HLS transcoding. Defaults to
+      vaapi (uses /dev/dri/renderD128 on Intel/AMD hosts). Set to none for
+      software libx264 transcoding.
+  - name: HTTPS_PORT
+    services:
+      - server
+    default: "0"
+    options:
+      - "0"
+      - "12470"
+    note: >-
+      Set to 12470 to enable self-signed HTTPS inside the container (needed only
+      when connecting directly from HTTPS web clients without Tailscale Serve or
+      another reverse proxy).
+  - name: RIVULET_ALLOWED_ORIGINS
+    services:
+      - server
+    default: "https://web.stremio.com"
+    note: >-
+      Extra browser origins allowed for state-changing routes and /proxy
+      (comma-separated). Add your Tailscale or LAN HTTPS origin if needed.
+  - name: RIVULET_BT_PROXY
+    services:
+      - server
+    note: >-
+      Optional SOCKS5 or HTTP proxy URL for tracker announces, metainfo fetches,
+      HTTP webseeds, and tracker lists — e.g. socks5://192.168.1.146:1080
+      (Cloudflare WARP) or socks5://user:pass@192.168.1.146:1081 (AdGuard VPN).
+      Note: does not proxy raw direct P2P peer traffic.
+name: Rivulet Engine
+tagline: Pure-Go IPv6 streaming server drop-in for Stremio clients
+icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-rivulet/icon.svg
+category: media
+version: "0.38.2"
+port: 11470
+description: >-
+  Rivulet Engine is an open-source, pure-Go, IPv6-capable streaming server
+  designed as a drop-in replacement for Stremio's streaming server (server.js).
+  It serves the enginefs HTTP API expected by Stremio Web, the Rivulet Kodi
+  addon, and other Stremio-compatible clients.
+
+
+  - Dual-stack torrent engine (IPv4 + IPv6, TCP + uTP, DHT, PEX, WebTorrent)
+    plus Usenet (NZB), archive streaming (ZIP/RAR/7z/TAR), FTP/FTPS, and yt-dlp
+
+  - On-demand FFmpeg HLS transcoding with VAAPI/QuickSync/NVENC hardware
+    acceleration (/dev/dri mounted by default)
+
+  - Built-in MediaFlow/EasyProxy-compatible stream proxy and DLNA casting
+
+  - Pinned BitTorrent peer port (11471/tcp+udp) for better inbound peering
+
+  - Optional RIVULET_BT_PROXY setting to route trackers/metadata through
+    Cloudflare WARP or AdGuard VPN
+
+
+  Note: Rivulet Engine is a backend streaming server. Point Stremio Web
+  (https://web.stremio.com) or the Rivulet Kodi addon at
+  http://<your-umbrel-ip>:11470. For HTTPS web clients, use Tailscale Serve or
+  enable HTTPS_PORT=12470.
+developer: rivulet-kodi
+website: https://github.com/rivulet-kodi/rivulet-engine
+submitter: Gurjant Singh
+submission: https://github.com/gsingh704/umbrel-app-store
+repo: https://github.com/rivulet-kodi/rivulet-engine
+support: https://github.com/gsingh704/umbrel-app-store/issues
+gallery: []
+releaseNotes: >-
+  0.38.2: Initial Umbrel package for rivulet-engine v0.38.2 with Intel/AMD
+  VAAPI hardware acceleration (/dev/dri), pinned BitTorrent port 11471,
+  optional HTTPS port 12470, and configurable RIVULET_ALLOWED_ORIGINS /
+  RIVULET_BT_PROXY environment settings.
+dependencies: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""

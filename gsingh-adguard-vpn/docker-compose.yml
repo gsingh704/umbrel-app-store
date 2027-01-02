@@ -1,0 +1,31 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: gsingh-adguard-vpn_server_1
+      APP_PORT: 7702
+
+  server:
+    image: ghcr.io/gsingh704/adguard-vpn:0.1.0
+    restart: on-failure
+    init: true
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      PORT: "7702"
+      HOME: /data
+      XDG_DATA_HOME: /data/.local/share
+      XDG_CONFIG_HOME: /data/.config
+      ADGUARD_MODE: "SOCKS"
+      ADGUARD_SOCKS_PORT: "1081"
+      ADGUARD_SOCKS_USER: ""
+      ADGUARD_SOCKS_PASS: ""
+      ADGUARD_PROTOCOL: "auto"
+      ADGUARD_TUN_ROUTING_MODE: "AUTO"
+    ports:
+      - "1081:1081"
+    volumes:
+      - ${APP_DATA_DIR}/data:/data

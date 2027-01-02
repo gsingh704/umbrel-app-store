@@ -1,0 +1,32 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: gsingh-rivulet_server_1
+      APP_PORT: 11470
+      PROXY_AUTH_ADD: "false"
+
+  server:
+    image: ghcr.io/rivulet-kodi/rivulet-engine:0.38.2
+    restart: on-failure
+    init: true
+    user: "1000:1000"
+    environment:
+      APP_PATH: /data
+      HTTP_PORT: "11470"
+      HTTPS_PORT: "0"
+      BT_LISTEN_PORT: "11471"
+      RIVULET_HWACCEL: "vaapi"
+      RIVULET_ALLOWED_ORIGINS: "https://web.stremio.com"
+      RIVULET_BT_PROXY: ""
+      WEB_UI_LOCATION: "https://web.stremio.com/"
+    devices:
+      - /dev/dri:/dev/dri
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
+    ports:
+      - "11470:11470"
+      - "12470:12470"
+      - "11471:11471/tcp"
+      - "11471:11471/udp"

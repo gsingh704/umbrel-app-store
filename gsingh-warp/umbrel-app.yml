@@ -1,0 +1,56 @@
+manifestVersion: 1.1
+id: gsingh-warp
+environment:
+  - name: WARP_LICENSE_KEY
+    services:
+      - warp
+    note: >-
+      Optional WARP+ license key. Leave empty for free Cloudflare WARP. If you
+      change this key later, clear the app data folder so WARP re-registers.
+  - name: WARP_SLEEP
+    services:
+      - warp
+    default: "2"
+    note: >-
+      Seconds to wait for the WARP daemon to start before initializing the proxy.
+      Increase to 5-10 on slower hardware.
+name: Cloudflare WARP Proxy
+tagline: Standalone SOCKS5 & HTTP proxy via Cloudflare WARP with live status UI
+icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-warp/icon.svg
+category: networking
+version: "0.1.0"
+port: 7701
+description: >-
+  Run Cloudflare WARP as a standalone SOCKS5 and HTTP proxy gateway (port 1080)
+  using caomingjun/warp, paired with a lightweight live status dashboard.
+
+
+  - Exposes both SOCKS5 and HTTP proxy on port 1080 via GOST
+
+  - Live status UI checks cloudflare.com/cdn-cgi/trace through the proxy
+    (shows WARP ON/PLUS, exit IP, Cloudflare colo, country, and latency)
+
+  - One-click copyable URLs for RIVULET_BT_PROXY, curl, and other apps
+
+  - Optional WARP+ license key support in App Settings
+
+  - Persistent registration state in app data
+
+
+  Note: WARP is great for HTTP/HTTPS APIs, debrid streams, tracker announces,
+  and metadata fetches. It does not provide a kill-switched P2P VPN for raw
+  BitTorrent peer UDP traffic.
+developer: Gurjant Singh
+website: https://github.com/gsingh704/umbrel-app-store
+submitter: Gurjant Singh
+submission: https://github.com/gsingh704/umbrel-app-store
+repo: https://github.com/gsingh704/umbrel-app-store
+support: https://github.com/gsingh704/umbrel-app-store/issues
+gallery: []
+releaseNotes: >-
+  0.1.0: Initial Umbrel package using caomingjun/warp (SOCKS5 + HTTP on port
+  1080) with a zero-dependency Go live status dashboard on port 7701.
+dependencies: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
