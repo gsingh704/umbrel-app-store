@@ -24,7 +24,7 @@ name: DevDeck Nix
 tagline: Declarative Nix desktop launcher, nixpkgs store & flake.nix / Dockerfile exporter
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-devdeck-nix/icon.svg
 category: developer
-version: "0.1.4"
+version: "0.1.5"
 port: 7691
 description: >-
   DevDeck Nix is a self-contained declarative Nix workspace on a minimal Debian
@@ -49,7 +49,9 @@ repo: https://github.com/gsingh704/umbrel-app-store
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  0.1.4: Fix loadSystem() calling normalizeLoadedConfig so Install buttons
+  0.1.5: Polish Nix Config UI labels (remove leftover Dockerfile/pacman/AUR
+  copy), map Nix icon aliases and skip missing PNG requests (zero 404s), and
+  silence obsolete /api/lint calls. Also includes 0.1.4: Fix loadSystem() calling normalizeLoadedConfig so Install buttons
   work immediately without crashing on undefined pacmanPackages, and show
   nix self-contained status and flake.nix on initial load. Also includes 0.1.3: Add verified antigravity-cli (agy) from nixpkgs-unstable to catalog,
   fix saveSystem/Install persistence to nixPackages, and display flake.nix

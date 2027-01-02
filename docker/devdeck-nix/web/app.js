@@ -238,10 +238,22 @@ function appLabel(name, meta) {
   return (meta && meta.label) || DEFAULT_LABELS[name] || name;
 }
 
+const BUNDLED_ICONS = new Set(["antigravity", "antigravity-cli", "bottom", "btop", "claude-code", "code-server", "dufs-bin", "filebrowser-bin", "gemini-cli", "gitea", "github-cli", "glances", "helix", "jupyterlab", "k9s", "lazydocker", "lazygit", "marimo", "micro", "miniserve", "neovim", "netdata", "openai-codex", "opencode", "sqlite-web", "syncthing", "ttyd", "uptime-kuma", "yazi", "zellij"]);
+const ICON_ALIASES = {
+  filebrowser: "filebrowser-bin",
+  dufs: "dufs-bin",
+  gh: "github-cli",
+  jupyter: "jupyterlab",
+};
+
 function appIconHTML(name, fallbackLucide = "package") {
   const safe = escapeHtml(name);
   const luc = escapeHtml(fallbackLucide);
-  return `<img class="app-logo" src="api/apps/${encodeURIComponent(name)}/icon?v=0212" alt="${safe}" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-block'" /><i data-lucide="${luc}" style="display:none"></i>`;
+  const resolved = ICON_ALIASES[name] || name;
+  if (!BUNDLED_ICONS.has(resolved)) {
+    return `<i data-lucide="${luc}"></i>`;
+  }
+  return `<img class="app-logo" src="api/apps/${encodeURIComponent(resolved)}/icon?v=015" alt="${safe}" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.nextElementSibling.style.display='inline-block'" /><i data-lucide="${luc}" style="display:none"></i>`;
 }
 
 function renderHome() {
@@ -838,16 +850,8 @@ function renderPkgResults() {
 }
 
 async function runLint() {
-  try {
-    const tips = await api("/api/lint", {
-      method: "POST",
-      body: JSON.stringify({ dockerfile: $("previewDockerfile").value }),
-    });
-    $("lintBar").innerHTML = tips.map((t) =>
-      `<div class="lint-item ${t.level}"><i data-lucide="${t.level === "warn" ? "alert-triangle" : "info"}"></i><span>${escapeHtml(t.message)}</span></div>`
-    ).join("");
-    renderIcons();
-  } catch { /* ignore */ }
+  const bar = $("lintBar");
+  if (bar) bar.innerHTML = "";
 }
 
 function connectLogs() {

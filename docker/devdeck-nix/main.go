@@ -23,7 +23,7 @@ import (
 //go:embed web/*
 var webFS embed.FS
 
-var appVersion = "0.1.4"
+var appVersion = "0.1.5"
 
 func main() {
 	port := envOr("PORT", "7691")
@@ -327,6 +327,10 @@ func main() {
 				flusher.Flush()
 			}
 		}
+	})
+
+	mux.HandleFunc("POST /api/lint", func(w http.ResponseWriter, req *http.Request) {
+		writeJSON(w, http.StatusOK, []any{})
 	})
 
 	mux.HandleFunc("GET /api/packages/search", func(w http.ResponseWriter, req *http.Request) {
