@@ -54,11 +54,11 @@ environment:
       (Cloudflare WARP) or socks5://user:pass@192.168.1.146:1081 (AdGuard VPN).
       Note: does not proxy raw direct P2P peer traffic.
 name: Rivulet Engine
-tagline: Pure-Go IPv6 streaming server drop-in for Stremio clients
+tagline: Stremio Web + pure-Go streaming engine pre-wired on one URL
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-rivulet/icon.svg
 category: media
-version: "0.38.2"
-port: 11470
+version: "0.38.2-web.1"
+port: 11472
 description: >-
   Rivulet Engine is an open-source, pure-Go, IPv6-capable streaming server
   designed as a drop-in replacement for Stremio's streaming server (server.js).
@@ -92,10 +92,11 @@ repo: https://github.com/rivulet-kodi/rivulet-engine
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  0.38.2: Initial Umbrel package for rivulet-engine v0.38.2 with Intel/AMD
-  VAAPI hardware acceleration (/dev/dri), pinned BitTorrent port 11471,
-  optional HTTPS port 12470, and configurable RIVULET_ALLOWED_ORIGINS /
-  RIVULET_BT_PROXY environment settings.
+  0.38.2-web.1: Bundles official Stremio Web v6.3.3 directly on port 11472 with
+  same-origin nginx proxying to Rivulet Engine (:11470) and automatic server
+  auto-configuration — works out of the box in Chrome/Brave/Safari with zero
+  mixed-content errors or manual setup. Direct API ports (11470, 12470, 11471)
+  remain exposed for Kodi and desktop clients.
 dependencies: []
 path: ""
 defaultUsername: ""

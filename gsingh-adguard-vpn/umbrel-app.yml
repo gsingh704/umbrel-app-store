@@ -11,6 +11,22 @@ environment:
     note: >-
       Operating mode for AdGuard VPN CLI. SOCKS exposes a proxy on port 1081;
       TUN creates a VPN tunnel interface inside this container.
+  - name: ADGUARD_AUTO_CONNECT
+    services:
+      - server
+    default: "true"
+    options:
+      - "true"
+      - "false"
+    note: >-
+      Automatically connect to AdGuard VPN on container startup when already
+      logged in. Enabled by default.
+  - name: ADGUARD_LOCATION
+    services:
+      - server
+    note: >-
+      Optional default location (e.g. DE, Amsterdam, US) used by auto-connect.
+      Leave empty to automatically connect to the fastest location.
   - name: ADGUARD_SOCKS_USER
     services:
       - server
@@ -38,7 +54,7 @@ name: AdGuard VPN
 tagline: Official AdGuard VPN CLI with web control UI & SOCKS5/TUN gateway
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-adguard-vpn/icon.svg
 category: networking
-version: "0.1.1"
+version: "0.1.2"
 port: 7702
 description: >-
   Run the official AdGuard VPN CLI (v1.9.4) as a standalone Umbrel app with a
@@ -73,10 +89,10 @@ repo: https://github.com/AdguardTeam/AdGuardVPNCLI
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  0.1.1: Automatic zero-config LAN SOCKS5 relay on 0.0.0.0:1081 (works with
-  Rivulet and other apps without requiring ADGUARD_SOCKS_USER/PASS) and
-  disables the harmless System DNS warning in SOCKS mode. Optional
-  username/password auth is still supported via App Settings.
+  0.1.2: Adds automatic connect on startup (ADGUARD_AUTO_CONNECT=true by
+  default, optional ADGUARD_LOCATION) so restarts and updates reconnect
+  automatically without manual clicks. Also includes 0.1.1 automatic zero-config
+  LAN SOCKS5 relay on 0.0.0.0:1081.
 dependencies: []
 path: ""
 defaultUsername: ""

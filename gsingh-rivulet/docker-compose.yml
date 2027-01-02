@@ -3,9 +3,17 @@ version: "3.7"
 services:
   app_proxy:
     environment:
-      APP_HOST: gsingh-rivulet_server_1
-      APP_PORT: 11470
+      APP_HOST: gsingh-rivulet_web_1
+      APP_PORT: 11472
       PROXY_AUTH_ADD: "false"
+
+  web:
+    image: ghcr.io/gsingh704/stremio-web:6.3.3
+    restart: on-failure
+    depends_on:
+      - server
+    ports:
+      - "11472:11472"
 
   server:
     image: ghcr.io/rivulet-kodi/rivulet-engine:0.38.2

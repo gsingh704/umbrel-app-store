@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.1.1"
+const appVersion = "0.1.2"
 
 var (
 	ansiRe     = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
@@ -337,9 +337,44 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+func maybeAutoConnect() {
+	ac := strings.ToLower(envOr("ADGUARD_AUTO_CONNECT", "true"))
+	if ac != "true" && ac != "1" && ac != "yes" {
+		return
+	}
+	go func() {
+		time.Sleep(1500 * time.Millisecond)
+		statusOut, _ := runCLI(10*time.Second, "status")
+		lower := strings.ToLower(statusOut)
+		if strings.Contains(lower, "not logged in") || strings.Contains(lower, "log in") {
+			addLog("auto-connect skipped: not logged in yet")
+			return
+		}
+		if strings.Contains(lower, "connected") && !strings.Contains(lower, "disconnected") && !strings.Contains(lower, "not connected") {
+			addLog("auto-connect: already connected")
+			return
+		}
+		loc := strings.TrimSpace(os.Getenv("ADGUARD_LOCATION"))
+		var args []string
+		if loc != "" && safeLocRe.MatchString(loc) {
+			args = []string{"connect", "-l", loc, "-y"}
+		} else {
+			args = []string{"connect", "-f", "-y"}
+		}
+		addLog("auto-connect: running adguardvpn-cli " + strings.Join(args, " "))
+		out, err := runCLI(35*time.Second, args...)
+		if err != nil {
+			addLog("auto-connect failed: " + out + " " + err.Error())
+		} else {
+			addLog("auto-connect: " + out)
+		}
+	}()
+}
+
 func main() {
 	port := envOr("PORT", "7702")
 	applyStartupConfig()
+	maybeAutoConnect()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {

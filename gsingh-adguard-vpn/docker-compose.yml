@@ -7,7 +7,7 @@ services:
       APP_PORT: 7702
 
   server:
-    image: ghcr.io/gsingh704/adguard-vpn:0.1.1
+    image: ghcr.io/gsingh704/adguard-vpn:0.1.2
     restart: on-failure
     init: true
     cap_add:
@@ -20,6 +20,8 @@ services:
       XDG_DATA_HOME: /data/.local/share
       XDG_CONFIG_HOME: /data/.config
       ADGUARD_MODE: "SOCKS"
+      ADGUARD_AUTO_CONNECT: "true"
+      ADGUARD_LOCATION: ""
       ADGUARD_SOCKS_PORT: "1081"
       ADGUARD_SOCKS_USER: ""
       ADGUARD_SOCKS_PASS: ""
