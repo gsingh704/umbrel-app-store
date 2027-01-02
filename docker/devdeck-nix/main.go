@@ -23,7 +23,7 @@ import (
 //go:embed web/*
 var webFS embed.FS
 
-var appVersion = "0.1.3"
+var appVersion = "0.1.4"
 
 func main() {
 	port := envOr("PORT", "7691")

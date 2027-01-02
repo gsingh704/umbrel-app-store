@@ -2,9 +2,11 @@
 function normalizeLoadedConfig(cfg) {
   if (!cfg) return cfg;
   if (Array.isArray(cfg.nixPackages)) {
-    cfg.pacmanPackages = cfg.nixPackages;
-    cfg.aurPackages = [];
+    cfg.pacmanPackages = [...cfg.nixPackages];
+  } else if (!Array.isArray(cfg.pacmanPackages)) {
+    cfg.pacmanPackages = [];
   }
+  cfg.aurPackages = [];
   if (cfg.channel) cfg.baseImage = cfg.channel;
   if (typeof cfg.allowUnfree === "boolean") cfg.useChaoticAur = cfg.allowUnfree;
   return cfg;
@@ -139,9 +141,9 @@ async function loadSystem(resetDraft = true) {
   state.health = health;
   state.system = sys;
   if (resetDraft || !state.draftConfig) {
-    state.draftConfig = structuredClone(sys.config);
+    state.draftConfig = structuredClone(normalizeLoadedConfig(sys.config));
     populateForm();
-    $("previewDockerfile").value = sys.files.dockerfile || "";
+    $("previewDockerfile").value = state.activePreviewFile === "dockerfile" ? (sys.files.dockerfile || "") : (sys.files.flakeNix || "");
     $("previewCompose").value = sys.files.compose || "";
     $("previewEnv").value = sys.files.env || "";
   }
@@ -179,7 +181,7 @@ function renderChrome() {
 
   const note = $("engineNote");
   note.classList.toggle("live", h && !h.mockMode);
-  $("engineText").textContent = h && !h.mockMode ? "arch self-contained" : "preview mode";
+  $("engineText").textContent = h && !h.mockMode ? "nix self-contained" : "preview mode";
 
   const rebuildBtn = $("btnTopRebuild");
   if (sys.status === "building") {
@@ -245,7 +247,7 @@ function appIconHTML(name, fallbackLucide = "package") {
 function renderHome() {
   const c = state.draftConfig || state.system?.config;
   if (!c) return;
-  $("homeTitle").textContent = c.name || "Arch Dev";
+  $("homeTitle").textContent = c.name || "DevDeck Nix";
 
   const pac = c.pacmanPackages || [];
   const aur = c.aurPackages || [];
@@ -484,8 +486,8 @@ function closeAppModal() {
 function populateForm() {
   const c = state.draftConfig;
   if (!c) return;
-  $("cfgName").value = c.name || "Arch Dev";
-  $("cfgBaseImage").value = c.baseImage || "archlinux:latest";
+  $("cfgName").value = c.name || "DevDeck Nix";
+  $("cfgBaseImage").value = c.baseImage || "github:NixOS/nixpkgs/nixpkgs-unstable";
   $("cfgPort").value = c.port || 7701;
   $("cfgWorkdir").value = c.workdir || "/home/coder";
   $("cfgSharedHome").checked = !!c.sharedHome;
@@ -508,8 +510,8 @@ function populateForm() {
 function readForm() {
   const c = state.draftConfig;
   if (!c) return;
-  c.name = $("cfgName").value.trim() || "Arch Dev";
-  c.baseImage = $("cfgBaseImage").value.trim() || "archlinux:latest";
+  c.name = $("cfgName").value.trim() || "DevDeck Nix";
+  c.baseImage = $("cfgBaseImage").value.trim() || "github:NixOS/nixpkgs/nixpkgs-unstable";
   c.port = parseInt($("cfgPort").value, 10) || 7701;
   c.workdir = $("cfgWorkdir").value.trim() || "/home/coder";
   c.sharedHome = $("cfgSharedHome").checked;
@@ -567,6 +569,7 @@ async function removeCfgPkg(source, idx, autoSave = false) {
 }
 
 async function togglePkg(source, name, presetMeta = null) {
+  if (!Array.isArray(state.draftConfig.pacmanPackages)) state.draftConfig.pacmanPackages = [];
   const list = source === "aur" ? state.draftConfig.aurPackages : state.draftConfig.pacmanPackages;
   const idx = list.indexOf(name);
   if (idx >= 0) {
@@ -1033,7 +1036,7 @@ $("btnResetDefaults").addEventListener("click", async () => {
   const def = await api("/api/defaults");
   def.pacmanPackages = state.draftConfig.pacmanPackages;
   def.aurPackages = state.draftConfig.aurPackages;
-  state.draftConfig = def;
+  state.draftConfig = normalizeLoadedConfig(def);
   populateForm();
   schedulePreview();
   toast("Reset settings to defaults (kept packages)");
