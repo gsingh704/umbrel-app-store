@@ -2,6 +2,7 @@
 // Every package name is a nixpkgs attribute (no Arch/AUR -bin suffixes).
 window.DEVDECK_CATALOG = [
   // AI Coding Agents
+  { name: "antigravity-cli", label: "Antigravity CLI", category: "AI Agents", source: "nixpkgs", repo: "nixpkgs", kind: "cli", mode: "terminal", cmd: "agy", icon: "rocket", desc: "Google Antigravity terminal agent (installs agy)." },
   { name: "opencode", label: "OpenCode (Web)", category: "AI Agents", source: "nixpkgs", repo: "nixpkgs", kind: "web", mode: "web", port: 4096, cmd: "opencode web --hostname 127.0.0.1 --port 4096", icon: "sparkles", desc: "Open-source AI coding agent with native browser UI." },
   { name: "claude-code", label: "Claude Code", category: "AI Agents", source: "nixpkgs", repo: "nixpkgs", kind: "cli", mode: "terminal", cmd: "claude", icon: "bot", desc: "Anthropic's autonomous terminal coding agent." },
   { name: "aider-chat", label: "Aider", category: "AI Agents", source: "nixpkgs", repo: "nixpkgs", kind: "cli", mode: "terminal", cmd: "aider", icon: "message-square-code", desc: "Git-native AI pair programmer in your terminal." },

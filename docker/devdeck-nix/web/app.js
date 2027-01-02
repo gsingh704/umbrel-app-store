@@ -24,7 +24,7 @@ const state = {
   system: null,
   draftConfig: null,
   manualEdit: false,
-  activePreviewFile: "dockerfile",
+  activePreviewFile: "flakeNix",
   storeMode: "curated",
   curatedCategory: "All",
   curatedKind: "all",
@@ -553,7 +553,8 @@ function addCfgPkg(source, raw) {
 }
 
 async function removeCfgPkg(source, idx, autoSave = false) {
-  const list = source === "aur" ? state.draftConfig.aurPackages : state.draftConfig.pacmanPackages;
+  if (!Array.isArray(state.draftConfig.pacmanPackages)) state.draftConfig.pacmanPackages = [];
+  const list = state.draftConfig.pacmanPackages;
   const [removed] = list.splice(idx, 1);
   renderConfigPackages();
   renderHome();
@@ -702,10 +703,11 @@ function schedulePreview() {
 async function updateLivePreview() {
   if (state.manualEdit || !state.draftConfig) return;
   try {
-    const files = await api("/api/render", { method: "POST", body: JSON.stringify(state.draftConfig) });
-    $("previewDockerfile").value = files.dockerfile;
-    $("previewCompose").value = files.compose;
-    $("previewEnv").value = files.env;
+    const files = await api("/api/render", { method: "POST", body: JSON.stringify(serializeConfigForApi(state.draftConfig)) });
+    if (state.system) state.system.files = files;
+    $("previewDockerfile").value = state.activePreviewFile === "dockerfile" ? (files.dockerfile || "") : (files.flakeNix || "");
+    $("previewCompose").value = files.compose || "";
+    $("previewEnv").value = files.env || "";
     runLint();
   } catch { /* ignore */ }
 }
@@ -713,30 +715,44 @@ async function updateLivePreview() {
 function switchPreviewFile(file) {
   state.activePreviewFile = file;
   document.querySelectorAll(".ptab").forEach((t) => t.classList.toggle("active", t.dataset.file === file));
-  $("previewDockerfile").classList.toggle("hidden", file !== "dockerfile");
+  const showMain = file === "flakeNix" || file === "dockerfile";
+  $("previewDockerfile").classList.toggle("hidden", !showMain);
   $("previewCompose").classList.toggle("hidden", file !== "compose");
   $("previewEnv").classList.toggle("hidden", file !== "env");
+  if (state.system?.files) {
+    if (file === "flakeNix") $("previewDockerfile").value = state.system.files.flakeNix || "";
+    else if (file === "dockerfile") $("previewDockerfile").value = state.system.files.dockerfile || "";
+  }
 }
 
 async function saveSystem(silent = false) {
   readForm();
-  const payload = { config: state.draftConfig };
+  const cfg = serializeConfigForApi(state.draftConfig);
+  const payload = { config: cfg };
   if (state.manualEdit) {
     payload.files = {
-      dockerfile: $("previewDockerfile").value,
+      flakeNix: state.activePreviewFile === "flakeNix" ? $("previewDockerfile").value : (state.system?.files?.flakeNix || ""),
+      dockerfile: state.activePreviewFile === "dockerfile" ? $("previewDockerfile").value : (state.system?.files?.dockerfile || ""),
       compose: $("previewCompose").value,
       env: $("previewEnv").value,
     };
   }
   const updated = await api("/api/system", { method: "PUT", body: JSON.stringify(payload) });
   state.system = updated;
-  $("previewDockerfile").value = updated.files.dockerfile;
-  $("previewCompose").value = updated.files.compose;
-  $("previewEnv").value = updated.files.env;
+  state.draftConfig = structuredClone(normalizeLoadedConfig(updated.config));
+  if (state.activePreviewFile === "flakeNix") {
+    $("previewDockerfile").value = updated.files.flakeNix || updated.files.dockerfile || "";
+  } else {
+    $("previewDockerfile").value = updated.files.dockerfile || "";
+  }
+  $("previewCompose").value = updated.files.compose || "";
+  $("previewEnv").value = updated.files.env || "";
   renderChrome();
   renderHome();
-  runLint();
-  if (!silent) toast("Saved Dockerfile");
+  renderConfigPackages();
+  renderCuratedGrid();
+  renderPkgResults();
+  if (!silent) toast("Saved flake.nix");
   return updated;
 }
 
