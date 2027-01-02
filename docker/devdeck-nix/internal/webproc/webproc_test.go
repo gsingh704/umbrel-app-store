@@ -30,9 +30,11 @@ func TestMakeProxyDirectorAndRedirect(t *testing.T) {
 	target, _ := url.Parse("http://127.0.0.1:8080")
 	rp := makeProxy(target, "code-server", "code-server --bind-addr 127.0.0.1:8080 --auth none /home/coder")
 
-	req, _ := http.NewRequest("GET", "http://192.168.1.146:7691/web/code-server/stable-abc", nil)
-	req.Host = "192.168.1.146:7691"
-	req.Header.Set("Origin", "http://192.168.1.146:7691")
+	req, _ := http.NewRequest("GET", "http://100.71.85.79:7691/web/code-server/stable-abc", nil)
+	req.Host = "100.71.85.79:7691"
+	req.Header.Set("Origin", "http://100.71.85.79:7691")
+	req.Header.Set("Forwarded", "host=100.71.85.79:7691;proto=http")
+	req.Header.Set("X-Forwarded-Host", "100.71.85.79:7691")
 	rp.Director(req)
 
 	if req.URL.Path != "/stable-abc" {
@@ -44,8 +46,11 @@ func TestMakeProxyDirectorAndRedirect(t *testing.T) {
 	if req.Header.Get("Origin") != "http://127.0.0.1:8080" {
 		t.Fatalf("expected rewritten Origin, got %q", req.Header.Get("Origin"))
 	}
-	if req.Header.Get("X-Forwarded-Host") != "192.168.1.146:7691" {
-		t.Fatalf("expected X-Forwarded-Host preserved, got %q", req.Header.Get("X-Forwarded-Host"))
+	if got := req.Header.Get("X-Forwarded-Host"); got != "" {
+		t.Fatalf("expected X-Forwarded-Host cleared to match rewritten Origin, got %q", got)
+	}
+	if got := req.Header.Get("Forwarded"); got != "" {
+		t.Fatalf("expected Forwarded cleared to match rewritten Origin, got %q", got)
 	}
 
 	resp := &http.Response{Header: http.Header{"Location": []string{"/login"}}}

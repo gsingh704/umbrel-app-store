@@ -231,7 +231,6 @@ func makeProxy(target *url.URL, name, rawCmd string) *httputil.ReverseProxy {
 	rp := httputil.NewSingleHostReverseProxy(target)
 	orig := rp.Director
 	rp.Director = func(req *http.Request) {
-		origHost := req.Host
 		origProto := "http"
 		if req.TLS != nil {
 			origProto = "https"
@@ -248,11 +247,11 @@ func makeProxy(target *url.URL, name, rawCmd string) *httputil.ReverseProxy {
 		}
 		req.Header.Set("X-Forwarded-Prefix", prefix)
 		req.Header.Set("X-Forwarded-Proto", origProto)
-		if origHost != "" {
-			req.Header.Set("X-Forwarded-Host", origHost)
-		}
-		// Match Origin to target.Host so WebSocket origin checks in code-server,
-		// jupyter, marimo, and opencode accept connections through the reverse proxy.
+		// Clear Forwarded and X-Forwarded-Host and align Origin with target.Host so
+		// WebSocket origin checks (code-server, jupyter, marimo, opencode) always see
+		// Host == Origin regardless of LAN IP, Tailscale IP, or upstream app_proxy headers.
+		req.Header.Del("Forwarded")
+		req.Header.Del("X-Forwarded-Host")
 		if req.Header.Get("Origin") != "" {
 			req.Header.Set("Origin", target.Scheme+"://"+target.Host)
 		}
