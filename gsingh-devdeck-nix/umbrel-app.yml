@@ -24,7 +24,7 @@ name: DevDeck Nix
 tagline: Declarative Nix desktop launcher, nixpkgs store & flake.nix / Dockerfile exporter
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-devdeck-nix/icon.svg
 category: developer
-version: "0.1.6"
+version: "0.1.7"
 port: 7691
 description: >-
   DevDeck Nix is a self-contained declarative Nix workspace on a minimal Debian
@@ -49,7 +49,12 @@ repo: https://github.com/gsingh704/umbrel-app-store
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  0.1.6: Fix runaway agy remote-control daemon fork-loop (detect live serve
+  0.1.7: Mobile-first responsive UI — fixed thumb-friendly bottom tab bar,
+  compact top header, safe-area insets, always-visible touch gear buttons on
+  Home tiles, 3-up mobile app grid, scrollable category/tab strips,
+  bottom-sheet app modal, stacked mobile forms & env rows, 16px inputs to
+  prevent iOS focus zoom, and floating log drawer/toast above the nav bar.
+  Also includes 0.1.6: Fix runaway agy remote-control daemon fork-loop (detect live serve
   PIDs in /proc and add exponential backoff), pull code-server from cached
   nixos-26.05 binary input instead of compiling VS Code from source, preserve
   Nix PATH inside web app subprocesses, fix reverse-proxy keepPrefix/Origin

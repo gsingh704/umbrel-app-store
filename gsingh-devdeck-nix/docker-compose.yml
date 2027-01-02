@@ -7,7 +7,7 @@ services:
       APP_PORT: 7691
 
   server:
-    image: ghcr.io/gsingh704/devdeck-nix:0.1.6
+    image: ghcr.io/gsingh704/devdeck-nix:0.1.7
     hostname: devdeck-nix-agy
     restart: always
     init: true
