@@ -1,0 +1,59 @@
+manifestVersion: 1.1
+id: gsingh-devdeck-nix
+environment:
+  - name: MOCK_NIX
+    services:
+      - server
+    default: "0"
+    options:
+      - "1"
+    note: >-
+      Defaults to 0 (self-contained Nix mode with persistent /nix store).
+      Set to 1 to force preview/mock mode.
+folderAccess:
+  - id: dev-home
+    name: Shared Dev Home
+    note: >-
+      Shared /home/coder root for DevDeck Nix, dotfiles, .local/bin, SDK, and
+      workspace. Defaults to /Home/Dev.
+    mounts:
+      - service: server
+        targetPath: /home/coder
+        readOnly: false
+name: DevDeck Nix
+tagline: Declarative Nix desktop launcher, nixpkgs store & flake.nix / Dockerfile exporter
+icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-devdeck-nix/icon.svg
+category: developer
+version: "0.1.0"
+port: 7691
+description: >-
+  DevDeck Nix is a self-contained declarative Nix workspace on a minimal Debian
+  base (zero docker.sock, persistent /nix store) with an Umbrel-style desktop
+  launcher, nixpkgs App Store, declarative flake.nix editor with rollback and
+  garbage collection, and one-click export to flake.nix, Dockerfile, and
+  compose.yaml.
+
+
+  - Home: Umbrel-style grid of pinned desktop apps with built-in ttyd, web proxy, and noVNC desktop
+
+  - Nix Config: declarative flake.nix with atomic generation switching, Rollback, and GC
+
+  - Export: download flake.nix, compose.yaml, or a standalone reproducible Dockerfile
+
+  - Always-on Remote Control: built-in Antigravity CLI daemon supervisor
+developer: Gurjant Singh
+website: https://github.com/gsingh704/umbrel-app-store
+submitter: Gurjant Singh
+submission: https://github.com/gsingh704/umbrel-app-store
+repo: https://github.com/gsingh704/umbrel-app-store
+support: https://github.com/gsingh704/umbrel-app-store/issues
+gallery: []
+releaseNotes: >-
+  0.1.0: Initial release of DevDeck Nix with persistent /nix store, declarative
+  flake.nix management, rollback & garbage collection, standalone Dockerfile /
+  flake.nix / compose.yaml export, and built-in Antigravity CLI Remote Control
+  daemon supervisor.
+dependencies: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""

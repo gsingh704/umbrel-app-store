@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DevDeck Nix</title>
+  <link rel="stylesheet" href="styles.css?v=0212" />
+</head>
+<body>
+  <div class="desktop">
+    <!-- Single OS-style Top Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <i data-lucide="container" class="brand-icon"></i>
+        <span class="brand-name">devdeck-nix</span>
+        <span class="brand-version hidden" id="appVersionBadge"></span>
+        <span class="status-badge" id="sysStatusBadge">stopped</span>
+      </div>
+
+      <nav class="topbar-nav" aria-label="Views">
+        <button class="nav-pill active" data-view="home">
+          <i data-lucide="layout-grid"></i>
+          <span>Home</span>
+        </button>
+        <button class="nav-pill" data-view="store">
+          <i data-lucide="store"></i>
+          <span>App Store</span>
+        </button>
+        <button class="nav-pill" data-view="dockerfile">
+          <i data-lucide="file-code-2"></i>
+          <span>Nix Config</span>
+        </button>
+      </nav>
+
+      <div class="topbar-right">
+        <span class="dirty-dot hidden" id="dirtyBadge" title="Dockerfile changed since last rebuild">
+          <span>unsaved build</span>
+        </span>
+        <button class="icon-btn" id="btnPower" title="Start / Stop container">
+          <i data-lucide="play"></i>
+        </button>
+        <button class="btn btn-primary btn-sm" id="btnTopRebuild">
+          <i data-lucide="hammer"></i>
+          <span>Rebuild</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="stage">
+      <!-- HOME: Umbrel-style Arch App Grid -->
+      <section class="view active" id="view-home">
+        <div class="home-wrap">
+          <div class="home-meta">
+            <h1 id="homeTitle">DevDeck Nix</h1>
+            <div class="home-specs" id="homeSpecs"></div>
+          </div>
+
+          <div class="app-grid" id="appGrid"></div>
+
+          <details class="home-hidden-tools hidden" id="hiddenToolsSection">
+            <summary>
+              <i data-lucide="chevron-right" class="chev"></i>
+              <span id="hiddenToolsTitle">Other installed tools</span>
+            </summary>
+            <div class="hidden-tools-grid" id="hiddenToolsGrid"></div>
+          </details>
+
+          <div class="home-foot-bar">
+            <div class="engine-note" id="engineNote">
+              <span class="dot"></span>
+              <span id="engineText">mock docker</span>
+            </div>
+            <div class="foot-actions">
+              <a class="link-btn" href="gui/" target="_blank" rel="noopener">
+                <i data-lucide="monitor"></i>
+                <span>Desktop</span>
+              </a>
+              <button class="link-btn" id="btnHomeOpenLogs">
+                <i data-lucide="terminal"></i>
+                <span>Build logs</span>
+              </button>
+              <button class="link-btn" id="btnHomeEditDockerfile">
+                <i data-lucide="file-code-2"></i>
+                <span>Edit flake.nix</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- APP STORE: Curated Marketplace (default) + Live pacman/AUR Search -->
+      <section class="view" id="view-store">
+        <div class="store-wrap">
+          <div class="store-head store-head-row">
+            <div>
+              <h1>App Store</h1>
+              <p class="sub">Curated dev tools from nixpkgs (prebuilt binary cache) — or search all packages live.</p>
+            </div>
+            <div class="seg-group" id="storeModeSwitch" role="tablist">
+              <button class="seg active" data-mode="curated">Curated</button>
+              <button class="seg" data-mode="all">Search All</button>
+            </div>
+          </div>
+
+          <!-- Curated Marketplace Mode -->
+          <div id="curatedSection">
+            <div class="toolbar">
+              <div class="search-box">
+                <i data-lucide="search"></i>
+                <input type="search" id="curatedFilterInput" class="input" placeholder="Filter curated tools (e.g. file manager, yazi, ai, git, sql, gui)" />
+              </div>
+              <div class="seg-group" id="curatedKindFilters">
+                <button class="seg active" data-kind="all">all</button>
+                <button class="seg" data-kind="tui">tui</button>
+                <button class="seg" data-kind="cli">cli</button>
+                <button class="seg" data-kind="gui">gui</button>
+                <button class="seg" data-kind="web">web</button>
+              </div>
+            </div>
+            <div class="cat-pills" id="curatedCategories"></div>
+            <div class="curated-grid" id="curatedGrid"></div>
+          </div>
+
+          <!-- Search All (Live pacman + AUR) Mode -->
+          <div id="searchAllSection" class="hidden">
+            <div class="toolbar">
+              <div class="search-box">
+                <i data-lucide="search"></i>
+                <input type="search" id="pkgSearchInput" class="input mono" placeholder="Search all Arch repos &amp; AUR (e.g. neovim, lazygit, fzf, docker, yay-bin)" />
+              </div>
+              <div class="seg-group" id="pkgSourceFilters" role="tablist">
+                <button class="seg active" data-source="all">all</button>
+                <button class="seg" data-source="pacman">pacman</button>
+                <button class="seg" data-source="aur">aur</button>
+              </div>
+            </div>
+
+            <div class="status-line" id="pkgStatusLine">Type at least 2 characters to search official Arch repos and AUR.</div>
+
+            <div class="panel">
+              <div class="pkg-list" id="pkgResults"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DOCKERFILE: Single System Settings + Live Preview -->
+      <section class="view" id="view-dockerfile">
+        <div class="df-head">
+          <div>
+            <h1>Dockerfile</h1>
+            <p class="sub">Single declarative build definition for DevDeck itself. Every change updates the preview live.</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-ghost btn-sm" id="btnResetDefaults">Reset defaults</button>
+            <button class="btn btn-secondary btn-sm" id="btnSaveSystem">
+              <i data-lucide="save"></i>
+              <span>Save</span>
+            </button>
+            <button class="btn btn-primary btn-sm" id="btnSaveAndRebuild">
+              <i data-lucide="hammer"></i>
+              <span>Save &amp; rebuild</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="split">
+          <!-- Left: Editable defaults -->
+          <div class="settings-col">
+            <div class="panel pad">
+              <div class="panel-head">
+                <h2>Installed packages</h2>
+                <button class="link-btn" id="btnGoStore">
+                  <i data-lucide="store"></i>
+                  <span>Browse App Store</span>
+                </button>
+              </div>
+              <div class="pkg-group">
+                <span class="group-label">pacman</span>
+                <div class="chips" id="edPacChips"></div>
+                <div class="inline-add">
+                  <input type="text" id="edPacInput" class="input mono" placeholder="Add pacman pkg (e.g. zsh, fzf)" />
+                  <button class="btn btn-secondary btn-sm" id="btnEdAddPac"><i data-lucide="plus"></i></button>
+                </div>
+              </div>
+              <div class="pkg-group">
+                <span class="group-label">aur <span class="muted">(auto-bootstraps yay-bin)</span></span>
+                <div class="chips" id="edAurChips"></div>
+                <div class="inline-add">
+                  <input type="text" id="edAurInput" class="input mono" placeholder="Add AUR pkg (e.g. lazygit-git)" />
+                  <button class="btn btn-secondary btn-sm" id="btnEdAddAur"><i data-lucide="plus"></i></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel pad">
+              <h2>Image &amp; desktop</h2>
+              <div class="row-2">
+                <label class="field">
+                  <span>Nixpkgs channel</span>
+                  <input type="text" id="cfgBaseImage" class="input mono" placeholder="github:NixOS/nixpkgs/nixpkgs-unstable" />
+                </label>
+                <label class="field">
+                  <span>Single port</span>
+                  <input type="number" id="cfgPort" class="input mono" min="1" max="65535" />
+                </label>
+              </div>
+              <div class="row-2">
+                <label class="field">
+                  <span>System name</span>
+                  <input type="text" id="cfgName" class="input" />
+                </label>
+                <label class="field">
+                  <span>Workdir</span>
+                  <input type="text" id="cfgWorkdir" class="input mono" />
+                </label>
+              </div>
+              <label class="check-row">
+                <input type="checkbox" id="cfgSharedHome" />
+                <span>Mount shared <code>/Home/Dev</code> into container home</span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="cfgCleanCache" />
+                <span>Keep persistent <code>/nix</code> store across updates</span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="cfgChaoticAur" />
+                <span>Allow <strong>unfree</strong> packages (<code>config.allowUnfree = true</code>)</span>
+              </label>
+            </div>
+
+            <div class="panel pad">
+              <h2>User &amp; shell</h2>
+              <div class="row-3">
+                <label class="field">
+                  <span>Username</span>
+                  <input type="text" id="cfgUsername" class="input mono" />
+                </label>
+                <label class="field">
+                  <span>UID</span>
+                  <input type="number" id="cfgUID" class="input mono" min="1" />
+                </label>
+                <label class="field">
+                  <span>GID</span>
+                  <input type="number" id="cfgGID" class="input mono" min="1" />
+                </label>
+              </div>
+              <div class="row-2">
+                <label class="field">
+                  <span>Shell</span>
+                  <select id="cfgShell" class="input mono">
+                    <option value="/bin/bash">/bin/bash</option>
+                    <option value="/bin/zsh">/bin/zsh</option>
+                    <option value="/usr/bin/fish">/usr/bin/fish</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Timezone</span>
+                  <input type="text" id="cfgTimezone" class="input mono" />
+                </label>
+              </div>
+              <label class="field">
+                <span>Locale</span>
+                <input type="text" id="cfgLocale" class="input mono" />
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="cfgSudo" />
+                <span>Passwordless <code>sudo</code></span>
+              </label>
+            </div>
+
+            <div class="panel pad">
+              <h2>Web terminal (ttyd)</h2>
+              <label class="check-row">
+                <input type="checkbox" id="cfgEnableTtyd" />
+                <span>Expose web terminal on single port</span>
+              </label>
+              <label class="field">
+                <span>Window title</span>
+                <input type="text" id="cfgTtydTitle" class="input" />
+              </label>
+            </div>
+
+            <div class="panel pad">
+              <div class="panel-head">
+                <h2>Environment variables</h2>
+                <button class="link-btn" id="btnAddEnv"><i data-lucide="plus"></i><span>Add</span></button>
+              </div>
+              <div id="envList" class="env-list"></div>
+            </div>
+
+            <div class="panel pad">
+              <h2>Custom RUN commands</h2>
+              <textarea id="cfgCustomRun" class="mini-code" rows="3" spellcheck="false" placeholder="e.g. curl -fsSL https://mise.run | sh"></textarea>
+            </div>
+          </div>
+
+          <!-- Right: Live preview -->
+          <div class="preview-col">
+            <div class="panel">
+              <div class="preview-bar">
+                <div class="preview-tabs">
+                  <button class="ptab active" data-file="flakeNix">flake.nix</button>
+                  <button class="ptab" data-file="dockerfile">Dockerfile (export)</button>
+                  <button class="ptab" data-file="compose">compose.yaml</button>
+                  <button class="ptab" data-file="env">.env</button>
+                </div>
+                <div class="preview-actions">
+                  <a class="btn ghost sm" href="api/export/flake.nix" download="flake.nix" title="Download flake.nix">flake.nix ↓</a>
+                  <a class="btn ghost sm" href="api/export/dockerfile" download="Dockerfile" title="Export standalone Dockerfile">Dockerfile ↓</a>
+                  <a class="btn ghost sm" href="api/export/compose.yaml" download="compose.yaml" title="Download compose.yaml">compose ↓</a>
+                  <button class="btn ghost sm" type="button" id="btnNixRollback" title="Roll back to previous Nix generation">Rollback</button>
+                  <button class="btn ghost sm" type="button" id="btnNixGC" title="Run nix-collect-garbage --delete-older-than 7d">GC</button>
+                  <label class="manual-toggle">
+                    <input type="checkbox" id="chkManualEdit" />
+                    <span>manual edit</span>
+                  </label>
+                  <button class="icon-btn" id="btnCopyActiveFile" title="Copy file">
+                    <i data-lucide="copy"></i>
+                  </button>
+                </div>
+              </div>
+              <textarea id="previewDockerfile" class="preview-code" spellcheck="false" readonly></textarea>
+              <textarea id="previewCompose" class="preview-code hidden" spellcheck="false" readonly></textarea>
+              <textarea id="previewEnv" class="preview-code hidden" spellcheck="false" readonly></textarea>
+            </div>
+            <div class="lint-list" id="lintBar"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- App Detail Modal (clicking a Home tile) -->
+  <div class="backdrop hidden" id="appModal" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="modal-title-row">
+          <div class="tile-icon sm" id="appModalIcon"></div>
+          <div>
+            <h2 id="appModalName"></h2>
+            <span class="repo-tag" id="appModalSource">pacman</span>
+          </div>
+        </div>
+        <button class="icon-btn" id="btnCloseAppModal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="field">
+        <span>Launch mode</span>
+        <select id="appModalMode" class="input">
+          <option value="terminal">Terminal app (runs in ttyd tab)</option>
+          <option value="gui">GUI app (opens in noVNC desktop tab)</option>
+          <option value="web">Web app (opens its own port in a new tab)</option>
+        </select>
+      </div>
+      <div class="row-2">
+        <label class="field">
+          <span>Command</span>
+          <input type="text" id="appModalCmdInput" class="input mono" placeholder="nvim" />
+        </label>
+        <label class="field" id="appModalPortWrap">
+          <span>Port</span>
+          <input type="number" id="appModalPort" class="input mono" placeholder="7701" min="1" max="65535" />
+        </label>
+      </div>
+      <label class="check-row">
+        <input type="checkbox" id="appModalPinned" />
+        <span>Pin to <strong>Home</strong> desktop</span>
+      </label>
+
+      <div class="modal-section hidden" id="appModalAgySection">
+        <div class="modal-section-title">Antigravity CLI session options</div>
+        <label class="check-row">
+          <input type="checkbox" id="appModalSkipPerms" />
+          <span>Skip dangerous permissions (<code>--dangerously-skip-permissions</code>)</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="appModalRemoteControl" />
+          <span>Enable Remote Control on start (<code>--remote-control</code>)</span>
+        </label>
+        <p class="modal-hint">Connects this CLI session directly without systemd/D-Bus while the tab stays open.</p>
+        <div class="row-2">
+          <label class="field">
+            <span>Tool permission</span>
+            <select id="appModalToolPerm" class="input">
+              <option value="">Inherit (settings.json)</option>
+              <option value="request-review">Request review</option>
+              <option value="proceed-in-sandbox">Proceed in sandbox</option>
+              <option value="always-proceed">Always proceed</option>
+              <option value="strict">Strict (prompt all)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Non-workspace access</span>
+            <select id="appModalNonWorkspace" class="input">
+              <option value="">Inherit (settings.json)</option>
+              <option value="true">Allow</option>
+              <option value="false">Deny</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span>Artifact review policy</span>
+          <select id="appModalArtifactPolicy" class="input">
+            <option value="">Inherit (settings.json)</option>
+            <option value="asks-for-review">Ask for review</option>
+            <option value="always-proceed">Always proceed</option>
+          </select>
+        </label>
+        <p class="modal-hint">Passed via <code>--settings</code> for this session only (does not modify <code>settings.json</code>).</p>
+
+        <div class="daemon-box">
+          <div class="daemon-head">
+            <div class="modal-section-title">Always-on Remote Control daemon</div>
+            <span class="daemon-badge stopped" id="agyDaemonBadge">checking…</span>
+          </div>
+          <label class="check-row">
+            <input type="checkbox" id="agyDaemonEnabled" />
+            <span>Auto-start daemon when DevDeck boots (no tab needed)</span>
+          </label>
+          <label class="field">
+            <span>Instance name</span>
+            <input type="text" id="agyDaemonName" class="input mono" placeholder="devdeck-nix-agy" />
+          </label>
+          <div class="daemon-controls">
+            <button class="btn ghost sm" type="button" id="btnAgyDaemonStart">Start</button>
+            <button class="btn ghost sm" type="button" id="btnAgyDaemonRestart">Restart</button>
+            <button class="btn ghost sm" type="button" id="btnAgyDaemonStop">Stop</button>
+          </div>
+          <p class="modal-hint" id="agyDaemonMeta"></p>
+        </div>
+      </div>
+
+      <details class="modal-details" id="appModalAdvanced">
+        <summary>Advanced launch options</summary>
+        <div class="modal-details-body">
+          <label class="field">
+            <span>Extra arguments</span>
+            <input type="text" id="appModalExtraArgs" class="input mono" placeholder="e.g. --continue" />
+          </label>
+          <div class="field">
+            <div class="panel-head">
+              <span>Environment overrides</span>
+              <button class="link-btn" type="button" id="btnAddAppEnv"><i data-lucide="plus"></i><span>Add</span></button>
+            </div>
+            <div id="appModalEnvList" class="env-list"></div>
+          </div>
+        </div>
+      </details>
+
+      <div class="modal-foot">
+        <button class="btn btn-danger btn-sm" id="btnRemoveApp">
+          <i data-lucide="trash-2"></i>
+          <span>Remove</span>
+        </button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+          <button class="btn btn-ghost btn-sm" id="btnRestartApp" title="Stop running session so next Open uses new settings">
+            <i data-lucide="rotate-cw"></i>
+            <span>Restart</span>
+          </button>
+          <a class="btn btn-secondary btn-sm" id="btnOpenAppNewTab" target="_blank" rel="noopener">
+            <i data-lucide="external-link"></i>
+            <span>Open</span>
+          </a>
+          <button class="btn btn-primary btn-sm" id="btnSaveAppMeta">
+            <i data-lucide="save"></i>
+            <span>Save</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Build Logs Modal / Drawer -->
+  <div class="log-sheet hidden" id="logSheet">
+    <div class="log-head">
+      <div class="log-title">
+        <i data-lucide="terminal"></i>
+        <span>Build &amp; system logs</span>
+        <span class="status-badge hidden" id="logStatusBadge"></span>
+      </div>
+      <div class="log-actions">
+        <button class="link-btn" id="btnClearLogs">Clear</button>
+        <button class="icon-btn" id="btnCloseLogs" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+    </div>
+    <pre class="log-body" id="logBody">No build output yet.</pre>
+  </div>
+
+  <div class="toast hidden" id="toast" role="status"></div>
+  <script src="vendor/lucide.min.js"></script>
+  <script src="catalog.js?v=0212"></script>
+  <script src="app.js?v=0212"></script>
+</body>
+</html>

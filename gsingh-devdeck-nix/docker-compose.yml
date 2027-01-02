@@ -1,0 +1,24 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: gsingh-devdeck-nix_server_1
+      APP_PORT: 7691
+
+  server:
+    image: ghcr.io/gsingh704/devdeck-nix:0.1.0
+    hostname: devdeck-nix-agy
+    restart: always
+    init: true
+    user: "1000:1000"
+    environment:
+      PORT: "7691"
+      DATA_DIR: /data
+      MOCK_NIX: "0"
+      HOME: /home/coder
+      TERM: xterm-256color
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
+      - ${APP_DATA_DIR}/nix:/nix
+      - ${UMBREL_ROOT}/home/Dev:/home/coder
