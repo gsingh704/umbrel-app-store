@@ -1,6 +1,30 @@
 manifestVersion: 1.1
 id: gsingh-rivulet
 environment:
+  - name: RIVULET_VPN_PROVIDER
+    services:
+      - web
+      - server
+    default: "adguard-vpn"
+    options:
+      - "adguard-vpn"
+      - "warp"
+      - "custom"
+      - "none"
+    note: >-
+      Select which VPN proxy Rivulet Engine uses: adguard-vpn (1081), warp
+      (1080), custom (uses RIVULET_BT_PROXY below), or none.
+  - name: RIVULET_VPN_REQUIRED
+    services:
+      - web
+    default: "true"
+    options:
+      - "true"
+      - "false"
+    note: >-
+      Fail-closed kill switch (enabled by default). When true, Rivulet refuses
+      all web and API requests (HTTP 503) if the selected VPN is disconnected or
+      unreachable.
   - name: RIVULET_HWACCEL
     services:
       - server
@@ -57,7 +81,7 @@ name: Rivulet Engine
 tagline: Stremio Web + pure-Go streaming engine pre-wired on one URL
 icon: https://raw.githubusercontent.com/gsingh704/umbrel-app-store/main/gsingh-rivulet/icon.svg
 category: media
-version: "0.38.2-web.1"
+version: "0.38.2-web.2"
 port: 11472
 description: >-
   Rivulet Engine is an open-source, pure-Go, IPv6-capable streaming server
@@ -92,11 +116,11 @@ repo: https://github.com/rivulet-kodi/rivulet-engine
 support: https://github.com/gsingh704/umbrel-app-store/issues
 gallery: []
 releaseNotes: >-
-  0.38.2-web.1: Bundles official Stremio Web v6.3.3 directly on port 11472 with
-  same-origin nginx proxying to Rivulet Engine (:11470) and automatic server
-  auto-configuration — works out of the box in Chrome/Brave/Safari with zero
-  mixed-content errors or manual setup. Direct API ports (11470, 12470, 11471)
-  remain exposed for Kodi and desktop clients.
+  0.38.2-web.2: Adds built-in VPN selector (RIVULET_VPN_PROVIDER: adguard-vpn,
+  warp, custom, none) and fail-closed VPN gate (RIVULET_VPN_REQUIRED=true by
+  default). Both ports 11472 (Stremio Web) and 11470 (API) return HTTP 503 if
+  the selected VPN proxy is disconnected, and automatically resume once it
+  reconnects. Also exposes /vpn-status.
 dependencies: []
 path: ""
 defaultUsername: ""
